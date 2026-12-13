@@ -1,6 +1,9 @@
 from datetime import date as Date, time, datetime
 from uuid import UUID
 
+from pydantic import field_validator, model_validator
+
+from core.time_utils import to_naive_local
 from schemas.base import BaseSchema
 
 
@@ -34,10 +37,15 @@ class ListNotificationResponse(BaseSchema) :
     notifications: list[NotificationResponse]
 
 class StaffWorkShiftResponse(BaseSchema):
-    id_work_schedule : UUID
-    name_shift : str
+    id_work_schedule: UUID
+    id_work_shift: UUID
+    name_shift: str
     start_time: time
-    end_time : time
+    end_time: time
+    allowed_check_in_time: time
+    check_in_radius: float
+    latitude: float
+    longitude: float
 class StaffWorkScheduleResponse(BaseSchema) :
     workday : Date
     workshits : list[StaffWorkShiftResponse]
@@ -73,7 +81,36 @@ class CompanyResponse(BaseSchema) :
 class ListCompany(BaseSchema) :
     data : list[CompanyResponse]
 
-class StaffAdjustmentAttendance(BaseSchema) :
-    id_work_shift : UUID
-    work_day :Date
-    reason : str
+class StaffAdjustmentAttendance(BaseSchema):
+    id_work_shift: UUID
+    work_day: Date
+    reason: str
+    check_in_time: datetime | time | None = None
+    check_out_time: datetime | time | None = None
+
+    @field_validator("check_in_time", "check_out_time", mode="before")
+    @classmethod
+    def _empty_str_to_none(cls, v):
+        if isinstance(v, str) and not v.strip():
+            return None
+        return v
+
+    @model_validator(mode="after")
+    def _validate_and_normalize_times(self):
+        if self.check_in_time is None and self.check_out_time is None:
+            raise ValueError("Cần cung cấp ít nhất giờ check-in hoặc giờ check-out đề xuất.")
+
+        if isinstance(self.check_in_time, time) and not isinstance(self.check_in_time, datetime):
+            self.check_in_time = datetime.combine(self.work_day, self.check_in_time)
+        elif isinstance(self.check_in_time, datetime):
+            self.check_in_time = to_naive_local(self.check_in_time)
+
+        if isinstance(self.check_out_time, time) and not isinstance(self.check_out_time, datetime):
+            self.check_out_time = datetime.combine(self.work_day, self.check_out_time)
+        elif isinstance(self.check_out_time, datetime):
+            self.check_out_time = to_naive_local(self.check_out_time)
+
+        if self.check_in_time is not None and self.check_out_time is not None:
+            if self.check_out_time <= self.check_in_time:
+                raise ValueError("Giờ check-out phải sau giờ check-in.")
+        return self

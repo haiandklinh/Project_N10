@@ -1,11 +1,12 @@
-from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import settings
+from core.time_utils import now_local
 from models.account import Account
+from models.attendance_record import AttendanceRecord
 from models.manager import Manager
 from models.manager_staff import ManagerStaff
 from models.notification import Notification
@@ -16,6 +17,14 @@ from schemas.staff import StaffAdjustmentAttendance
 
 
 class AttendanceAdjustmentScheduleConflictError(Exception):
+    pass
+
+
+class AttendanceAdjustmentValidationError(Exception):
+    pass
+
+
+class AttendanceAdjustmentDuplicatePendingError(Exception):
     pass
 
 
@@ -90,9 +99,14 @@ class StaffRepository:
         result = await self.db.execute(
             select(WorkSchedule.work_day,
                    WorkSchedule.id,
+                   WorkShift.id.label("id_work_shift"),
                    WorkShift.start_time,
                    WorkShift.end_time,
-                   WorkShift.name)
+                   WorkShift.name,
+                   WorkShift.allowed_check_in_time,
+                   WorkShift.check_in_radius,
+                   WorkShift.latitude,
+                   WorkShift.longitude)
             .join(
                 WorkShift,
                 WorkSchedule.id_work_shift == WorkShift.id
@@ -131,7 +145,7 @@ class StaffRepository:
             id_manager=id_manager,
             title="Yêu cầu đổi ca",
             content=content,
-            created_at=datetime.now(),
+            created_at=now_local(),
             notification_type=settings.CHANGE_WORK_SHIFT_REQUEST
         )
         self.db.add(notification)
@@ -153,7 +167,7 @@ class StaffRepository:
             id_manager=id_manager,
             title="Yêu cầu xin nghỉ",
             content=content,
-            created_at=datetime.now(),
+            created_at=now_local(),
             notification_type=settings.CHANGE_LEAVE_REQUEST
         )
         self.db.add(notification)
@@ -168,30 +182,80 @@ class StaffRepository:
             request: StaffAdjustmentAttendance
     ) -> Notification | None:
         result = await self.db.execute(
-            select(WorkSchedule.id)
+            select(WorkSchedule.id, WorkShift.name)
             .join(WorkShift, WorkSchedule.id_work_shift == WorkShift.id)
             .where(
                 WorkSchedule.id_work_shift == request.id_work_shift,
                 WorkSchedule.id_staff == staff.id,
                 WorkSchedule.work_day == request.work_day,
+                WorkSchedule.status == True,
                 WorkShift.id_manager == id_manager
             )
             .limit(2)
         )
-        schedule_ids = result.scalars().all()
-        if not schedule_ids:
+        schedule_rows = result.all()
+        if not schedule_rows:
             return None
-        if len(schedule_ids) > 1:
+        if len(schedule_rows) > 1:
             raise AttendanceAdjustmentScheduleConflictError
+
+        schedule_id, shift_name = schedule_rows[0]
+
+        # Kiểm tra bản ghi chấm công hiện tại của ca để áp dụng luật đủ giờ (#12):
+        # - Chưa có bản ghi chấm công -> bắt buộc đủ cả check_in_time và check_out_time
+        # - Đã có bản ghi -> cho phép gửi 1 giờ (check_in hoặc check_out), nhưng sau khi ghép phải đủ 2 giờ và out > in
+        rec_res = await self.db.execute(
+            select(AttendanceRecord)
+            .where(AttendanceRecord.id_work_schedule == schedule_id)
+            .order_by(AttendanceRecord.check_in_time.desc())
+            .limit(1)
+        )
+        existing_record = rec_res.scalar_one_or_none()
+        if existing_record is None:
+            if request.check_in_time is None or request.check_out_time is None:
+                raise AttendanceAdjustmentValidationError(
+                    "Chưa có bản ghi chấm công cho ca này, cần cung cấp đủ cả giờ check-in và giờ check-out."
+                )
+        else:
+            effective_in = request.check_in_time or existing_record.check_in_time
+            effective_out = request.check_out_time or existing_record.check_out_time
+            if effective_in is None or effective_out is None:
+                raise AttendanceAdjustmentValidationError(
+                    "Bản ghi chấm công hiện tại đang thiếu giờ còn lại, vui lòng nhập đủ giờ check-in và check-out."
+                )
+            if effective_out <= effective_in:
+                raise AttendanceAdjustmentValidationError(
+                    "Giờ check-out phải sau giờ check-in."
+                )
+
+        # Chặn tạo trùng yêu cầu điều chỉnh đang chờ duyệt cho cùng ca
+        pending_res = await self.db.execute(
+            select(Notification.id)
+            .where(
+                Notification.id_manager == id_manager,
+                Notification.id_staff == staff.id,
+                Notification.notification_type == settings.ATTENDANCE_ADJUSTMENT_REQUEST,
+                Notification.status == "active",
+                Notification.content["id_work_schedule"].as_string() == str(schedule_id),
+                Notification.content["work_day"].as_string() == request.work_day.isoformat(),
+            )
+            .limit(1)
+        )
+        if pending_res.scalar_one_or_none() is not None:
+            raise AttendanceAdjustmentDuplicatePendingError(
+                "Đã có yêu cầu điều chỉnh chấm công đang chờ duyệt cho ca này."
+            )
 
         content = {
             **request.model_dump(mode="json"),
-            "id_work_schedule": str(schedule_ids[0]),
+            "id_work_schedule": str(schedule_id),
+            "name_shift": shift_name,
             "name_staff": staff.full_name,
         }
         title = "Yêu cầu điều chỉnh chấm công"
-        created_at = datetime.now()
-        # Manager's notification list reads request types.
+        created_at = now_local()
+
+        # B2: Chỉ tạo duy nhất 1 bản ghi ATTENDANCE_ADJUSTMENT_REQUEST cho Manager (không tạo bản ghi thứ 2)
         adjustment_request = Notification(
             id_staff=staff.id,
             id_manager=id_manager,
@@ -200,18 +264,10 @@ class StaffRepository:
             created_at=created_at,
             notification_type=settings.ATTENDANCE_ADJUSTMENT_REQUEST
         )
-        notification = Notification(
-            id_staff=staff.id,
-            id_manager=id_manager,
-            title=title,
-            content={**content, "recipient": "manager"},
-            created_at=created_at,
-            notification_type=settings.ATTENDANCE_ADJUSTMENT_RESPONSE
-        )
-        self.db.add_all([adjustment_request, notification])
+        self.db.add(adjustment_request)
         await self.db.commit()
-        await self.db.refresh(notification)
-        return notification
+        await self.db.refresh(adjustment_request)
+        return adjustment_request
 
     async def create_notification_request_join(self, id_staff, manager_id, fullname, avatar):
         content = {
@@ -223,7 +279,7 @@ class StaffRepository:
             id_manager=manager_id,
             title="Yêu cầu tham gia",
             content=content,
-            created_at=datetime.now(),
+            created_at=now_local(),
             notification_type=settings.JOIN_COMPANY_REQUEST
         )
         self.db.add(notification)

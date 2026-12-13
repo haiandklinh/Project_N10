@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import settings
+from core.time_utils import now_local, to_naive_local
 from models.account import Account
 from models.attendance_record import AttendanceRecord
 from models.manager import Manager
@@ -22,6 +23,28 @@ class AttendanceAdjustmentNotFoundError(Exception):
 
 class AttendanceAdjustmentConflictError(Exception):
     pass
+
+
+class AttendanceAdjustmentValidationError(Exception):
+    pass
+
+
+class ApprovalRequestNotFoundError(Exception):
+    pass
+
+
+class ApprovalRequestConflictError(Exception):
+    pass
+
+
+def _parse_iso_datetime(value) -> datetime | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return to_naive_local(value)
+    if isinstance(value, str) and value.strip():
+        return to_naive_local(datetime.fromisoformat(value.strip()))
+    return None
 
 
 class ManagerRepository:
@@ -132,89 +155,248 @@ class ManagerRepository:
         )
         return result.scalar_one_or_none()
 
-    async def change_workshift(self, id_staff, id_work_shift_cur, id_work_shift_change, workday):
+    async def get_work_shift_by_id(self, id_work_shift, id_manager=None, active_only: bool = True):
+        conditions = [WorkShift.id == id_work_shift]
+        if id_manager is not None:
+            conditions.append(WorkShift.id_manager == id_manager)
+        if active_only:
+            conditions.append(WorkShift.status == "active")
         result = await self.db.execute(
-            select(WorkSchedule)
-            .where(
-                WorkSchedule.id_staff == id_staff,
-                WorkSchedule.id_work_shift == id_work_shift_cur,
-                WorkSchedule.work_day == workday
-            )
+            select(WorkShift).where(*conditions)
         )
-        work_schedule = result.scalar_one_or_none()
-        if work_schedule is None:
-            return False
+        return result.scalar_one_or_none()
 
-        work_schedule.id_work_shift = id_work_shift_change
+    async def resolve_shift_change_request(
+        self,
+        id_manager: UUID,
+        id_staff: UUID,
+        id_work_shift_cur: UUID,
+        id_work_shift_change: UUID,
+        workday: date,
+        approved: bool,
+        reason: str | None,
+        name_work_shift_cur: str,
+        name_work_shift_change: str,
+    ) -> tuple[Notification, str]:
+        req_res = await self.db.execute(
+            select(Notification)
+            .where(
+                Notification.id_manager == id_manager,
+                Notification.id_staff == id_staff,
+                Notification.notification_type == settings.CHANGE_WORK_SHIFT_REQUEST,
+                Notification.status == "active",
+                Notification.content["id_work_shift_cur"].as_string() == str(id_work_shift_cur),
+                Notification.content["id_work_shift_change"].as_string() == str(id_work_shift_change),
+                Notification.content["workday"].as_string() == workday.isoformat(),
+            )
+            .order_by(Notification.created_at.desc())
+            .with_for_update()
+        )
+        pending_requests = req_res.scalars().all()
+        if not pending_requests:
+            raise ApprovalRequestNotFoundError("Không tìm thấy yêu cầu đổi ca đang chờ xử lý.")
 
-        await self.db.commit()
+        message = ""
+        if approved:
+            sch_res = await self.db.execute(
+                select(WorkSchedule)
+                .join(WorkShift, WorkSchedule.id_work_shift == WorkShift.id)
+                .where(
+                    WorkSchedule.id_staff == id_staff,
+                    WorkSchedule.id_work_shift == id_work_shift_cur,
+                    WorkSchedule.work_day == workday,
+                    WorkSchedule.status == True,
+                    WorkShift.id_manager == id_manager,
+                )
+                .with_for_update()
+            )
+            work_schedule = sch_res.scalar_one_or_none()
+            if work_schedule is None:
+                raise ApprovalRequestNotFoundError("Không tìm thấy lịch làm việc hiện tại để đổi ca.")
 
-        return True
+            if id_work_shift_change != id_work_shift_cur:
+                dup_res = await self.db.execute(
+                    select(WorkSchedule.id)
+                    .where(
+                        WorkSchedule.id_staff == id_staff,
+                        WorkSchedule.id_work_shift == id_work_shift_change,
+                        WorkSchedule.work_day == workday,
+                        WorkSchedule.status == True,
+                    )
+                    .limit(1)
+                )
+                if dup_res.scalar_one_or_none() is not None:
+                    raise ApprovalRequestConflictError("Nhân viên đã có lịch ở ca đích này.")
 
-    async def create_notification_change_workshift(self, id_staff, name_work_shift_cur, name_work_shift_change, workday,
-                                                   id_manager, message, reason):
+            work_schedule.id_work_shift = id_work_shift_change
+            message = "Update Successful"
+
+        new_status = "APPROVED" if approved else "REJECTED"
+        for req_notif in pending_requests:
+            req_notif.status = new_status
+
         content = {
-            "message ": message,
+            "status": approved,
+            "message": message,
             "reason": reason if reason is not None else "",
             "name_work_shift_cur": name_work_shift_cur,
             "name_work_shift_change": name_work_shift_change,
-            "workday": workday.isoformat()
+            "workday": workday.isoformat(),
         }
-        notification = Notification(
+        response_notif = Notification(
             id_staff=id_staff,
             id_manager=id_manager,
             title="Thông báo về yêu cầu xin đổi ca",
             content=content,
-            created_at=datetime.now(),
-            notification_type=settings.CHANGE_WORK_SHIFT_RESPONSE
+            created_at=now_local(),
+            notification_type=settings.CHANGE_WORK_SHIFT_RESPONSE,
         )
-        self.db.add(notification)
+        self.db.add(response_notif)
         await self.db.commit()
-        await self.db.refresh(notification)
-        return notification
+        await self.db.refresh(response_notif)
+        return response_notif, message
 
-    async def get_work_shift_by_id(self, id_work_shift):
-        result = await self.db.execute(
-            select(WorkShift)
-            .where(WorkShift.id == id_work_shift)
+    async def resolve_leave_request(
+        self,
+        id_manager: UUID,
+        id_staff: UUID,
+        id_work_shift_off: UUID,
+        workday_off: date,
+        approved: bool,
+        reason: str | None,
+        name_shift_off: str,
+    ) -> tuple[Notification, str]:
+        req_res = await self.db.execute(
+            select(Notification)
+            .where(
+                Notification.id_manager == id_manager,
+                Notification.id_staff == id_staff,
+                Notification.notification_type == settings.CHANGE_LEAVE_REQUEST,
+                Notification.status == "active",
+                Notification.content["id_work_shift_off"].as_string() == str(id_work_shift_off),
+                Notification.content["work_day_off"].as_string() == workday_off.isoformat(),
+            )
+            .order_by(Notification.created_at.desc())
+            .with_for_update()
         )
-        return result.scalar_one_or_none()
+        pending_requests = req_res.scalars().all()
+        if not pending_requests:
+            raise ApprovalRequestNotFoundError("Không tìm thấy đơn xin nghỉ phép đang chờ xử lý.")
 
-    async def create_notification_leaveday(self, id_staff, name_shift_off, workday_off, id_manager, message, reason):
+        message = ""
+        if approved:
+            sch_res = await self.db.execute(
+                select(WorkSchedule)
+                .join(WorkShift, WorkSchedule.id_work_shift == WorkShift.id)
+                .where(
+                    WorkSchedule.id_staff == id_staff,
+                    WorkSchedule.id_work_shift == id_work_shift_off,
+                    WorkSchedule.work_day == workday_off,
+                    WorkSchedule.status == True,
+                    WorkShift.id_manager == id_manager,
+                )
+                .with_for_update()
+            )
+            work_schedule = sch_res.scalar_one_or_none()
+            if work_schedule is None:
+                raise ApprovalRequestNotFoundError("Không tìm thấy lịch làm việc để duyệt nghỉ phép.")
+
+            work_schedule.status = False
+            message = "Update Successful"
+
+        new_status = "APPROVED" if approved else "REJECTED"
+        for req_notif in pending_requests:
+            req_notif.status = new_status
+
         content = {
-            "message ": message,
+            "status": approved,
+            "message": message,
             "reason": reason if reason is not None else "",
             "name_work_shift_off": name_shift_off,
-            "workday": workday_off.isoformat()
+            "workday": workday_off.isoformat(),
         }
-        notification = Notification(
+        response_notif = Notification(
             id_staff=id_staff,
             id_manager=id_manager,
             title="Thông báo về yêu cầu xin nghỉ",
             content=content,
-            created_at=datetime.now(),
-            notification_type=settings.CHANGE_LEAVE_RESPONSE
+            created_at=now_local(),
+            notification_type=settings.CHANGE_LEAVE_RESPONSE,
         )
-        self.db.add(notification)
+        self.db.add(response_notif)
         await self.db.commit()
-        await self.db.refresh(notification)
-        return notification
+        await self.db.refresh(response_notif)
+        return response_notif, message
 
-    async def handle_leave_day_off(self, id_staff, id_work_shift_off, workday):
-        result = await self.db.execute(
-            select(WorkSchedule)
+    async def resolve_join_request(
+        self,
+        id_manager: UUID,
+        id_staff: UUID,
+        position: str | None,
+        approved: bool,
+        company_name: str,
+    ) -> Notification:
+        req_res = await self.db.execute(
+            select(Notification)
             .where(
-                WorkSchedule.id_staff == id_staff,
-                WorkSchedule.id_work_shift == id_work_shift_off,
-                WorkSchedule.work_day == workday
+                Notification.id_manager == id_manager,
+                Notification.id_staff == id_staff,
+                Notification.notification_type == settings.JOIN_COMPANY_REQUEST,
+                Notification.status == "active",
             )
+            .order_by(Notification.created_at.desc())
+            .with_for_update()
         )
-        work_schedule = result.scalar_one_or_none()
-        if work_schedule is None:
-            return False
-        work_schedule.status = False
+        pending_requests = req_res.scalars().all()
+        if not pending_requests:
+            raise ApprovalRequestNotFoundError("Không tìm thấy yêu cầu gia nhập đang chờ xử lý.")
+
+        existing_ms = await self.get_staff_by_manager(id_manager, id_staff)
+        if existing_ms is not None:
+            if approved and hasattr(existing_ms, "status") and existing_ms.status != "active":
+                existing_ms.status = "active"
+                existing_ms.position = position
+                if hasattr(existing_ms, "joined_at"):
+                    existing_ms.joined_at = now_local()
+                if hasattr(existing_ms, "left_at"):
+                    existing_ms.left_at = None
+            else:
+                raise ApprovalRequestConflictError("Staff is in company")
+        elif approved:
+            new_staff = ManagerStaff(
+                id_manager=id_manager,
+                id_staff=id_staff,
+                position=position,
+            )
+            self.db.add(new_staff)
+
+        new_status = "APPROVED" if approved else "REJECTED"
+        for req_notif in pending_requests:
+            req_notif.status = new_status
+
+        company_label = company_name or "công ty"
+        message = (
+            f"Yêu cầu gia nhập {company_label} đã được phê duyệt."
+            if approved
+            else f"Yêu cầu gia nhập {company_label} đã bị từ chối."
+        )
+        response_notif = Notification(
+            id_staff=id_staff,
+            id_manager=id_manager,
+            title="Phản hồi yêu cầu gia nhập công ty",
+            content={
+                "status": approved,
+                "message": message,
+                "company": company_name or "",
+                "position": position or "",
+            },
+            created_at=now_local(),
+            notification_type=settings.JOIN_COMPANY_RESPONSE,
+        )
+        self.db.add(response_notif)
         await self.db.commit()
-        return True
+        await self.db.refresh(response_notif)
+        return response_notif
 
     async def resolve_attendance_adjustment_request(
         self,
@@ -236,6 +418,9 @@ class ManagerRepository:
             )
         )
         schedule_ids = [str(schedule_id) for schedule_id in result.scalars()]
+        if not schedule_ids:
+            raise AttendanceAdjustmentNotFoundError("Không tìm thấy lịch làm việc tương ứng với yêu cầu.")
+
         result = await self.db.execute(
             select(Notification)
             .where(
@@ -258,6 +443,11 @@ class ManagerRepository:
 
         adjustment = adjustments[0]
         id_work_schedule = UUID(adjustment.content["id_work_schedule"])
+        proposed_in = _parse_iso_datetime(adjustment.content.get("check_in_time"))
+        proposed_out = _parse_iso_datetime(adjustment.content.get("check_out_time"))
+        applied_in: datetime | None = proposed_in
+        applied_out: datetime | None = proposed_out
+
         if approved:
             result = await self.db.execute(
                 select(AttendanceRecord)
@@ -273,11 +463,41 @@ class ManagerRepository:
                 .limit(2)
             )
             records = result.scalars().all()
-            if not records:
-                raise AttendanceAdjustmentNotFoundError("Không tìm thấy bản ghi chấm công của yêu cầu.")
             if len(records) > 1:
                 raise AttendanceAdjustmentConflictError("Lịch làm việc có nhiều bản ghi chấm công.")
-            records[0].status = "OK"
+
+            if not records:
+                # Quên check-in hoàn toàn -> tạo mới AttendanceRecord nếu yêu cầu cung cấp đủ 2 giờ (#12)
+                if proposed_in is None or proposed_out is None:
+                    raise AttendanceAdjustmentValidationError(
+                        "Chưa có bản ghi chấm công cho ca này, yêu cầu cần đủ cả giờ check-in và giờ check-out."
+                    )
+                if proposed_out <= proposed_in:
+                    raise AttendanceAdjustmentValidationError("Giờ check-out phải sau giờ check-in.")
+                new_record = AttendanceRecord(
+                    id_work_schedule=id_work_schedule,
+                    check_in_time=proposed_in,
+                    check_out_time=proposed_out,
+                    status="OK",
+                )
+                self.db.add(new_record)
+                applied_in = proposed_in
+                applied_out = proposed_out
+            else:
+                record = records[0]
+                final_in = proposed_in if proposed_in is not None else record.check_in_time
+                final_out = proposed_out if proposed_out is not None else record.check_out_time
+                if final_in is None or final_out is None:
+                    raise AttendanceAdjustmentValidationError(
+                        "Bản ghi chấm công thiếu giờ check-in hoặc check-out sau khi điều chỉnh."
+                    )
+                if final_out <= final_in:
+                    raise AttendanceAdjustmentValidationError("Giờ check-out phải sau giờ check-in.")
+                record.check_in_time = final_in
+                record.check_out_time = final_out
+                record.status = "OK"
+                applied_in = final_in
+                applied_out = final_out
 
         adjustment.status = "APPROVED" if approved else "REJECTED"
         message = (
@@ -292,11 +512,13 @@ class ManagerRepository:
                 "id_work_schedule": str(id_work_schedule),
                 "id_work_shift": str(id_work_shift),
                 "work_day": work_day.isoformat(),
+                "check_in_time": applied_in.isoformat() if applied_in is not None else None,
+                "check_out_time": applied_out.isoformat() if applied_out is not None else None,
                 "status": approved,
                 "message": message,
                 "reason": reason or "",
             },
-            created_at=datetime.now(),
+            created_at=now_local(),
             notification_type=settings.ATTENDANCE_ADJUSTMENT_RESPONSE,
         )
         self.db.add(notification)

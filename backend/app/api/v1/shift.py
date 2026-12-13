@@ -1,6 +1,7 @@
+from typing import Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import get_current_account, get_shift_service
 from schemas.shift import (
@@ -22,11 +23,13 @@ router = APIRouter(
     response_model=ListShiftResponse
 )
 async def get_all_shifts(
+    id_manager: Optional[UUID] = Query(None, description="Mã công ty/quản lý (dành cho nhân viên)"),
     service=Depends(get_shift_service),
     id_account=Depends(get_current_account)
 ):
     return await service.get_all_shifts(
-        id_account
+        id_account,
+        id_manager=id_manager,
     )
 
 

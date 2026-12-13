@@ -1,3 +1,4 @@
+from datetime import date
 from uuid import UUID
 
 from sqlalchemy import select
@@ -37,7 +38,7 @@ class WorkScheduleRepository :
 
         return result.all()
 
-    async def get_by_staff_ids(self, staff_ids: list[UUID]):
+    async def get_by_staff_ids(self, staff_ids: list[UUID], id_manager: UUID):
         stmt = (
             select(
                 WorkSchedule,
@@ -48,7 +49,8 @@ class WorkScheduleRepository :
                 WorkSchedule.id_work_shift == WorkShift.id
             )
             .where(
-                WorkSchedule.id_staff.in_(staff_ids) ,
+                WorkSchedule.id_staff.in_(staff_ids),
+                WorkShift.id_manager == id_manager,
                 WorkSchedule.status == True # Kiểm tra xem workschedule có tồn tại ko
             )
         )
@@ -57,12 +59,34 @@ class WorkScheduleRepository :
 
         return result.all()
 
-    async def get_work_shift_by_id(self, id_work_shift:list[UUID]):
+    async def get_work_shift_by_id(self, id_work_shift: list[UUID], id_manager: UUID):
         result = await self.db.execute(
             select(WorkShift)
-            .where(WorkShift.id.in_(id_work_shift))
+            .where(
+                WorkShift.id.in_(id_work_shift),
+                WorkShift.id_manager == id_manager,
+                WorkShift.status == "active",
+            )
         )
         return result.scalars().all()
+
+    async def get_existing_active_shift_ids(
+        self,
+        id_staff: UUID,
+        work_day: date,
+        id_work_shifts: list[UUID],
+    ) -> list[UUID]:
+        result = await self.db.execute(
+            select(WorkSchedule.id_work_shift)
+            .where(
+                WorkSchedule.id_staff == id_staff,
+                WorkSchedule.work_day == work_day,
+                WorkSchedule.id_work_shift.in_(id_work_shifts),
+                WorkSchedule.status == True,
+            )
+            .with_for_update()
+        )
+        return list(result.scalars().all())
 
     async def assign_work_schedules(self, id_work_shifts, id_staff, work_day):
         for id_work_shift in id_work_shifts:

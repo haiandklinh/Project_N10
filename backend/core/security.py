@@ -1,6 +1,6 @@
 from datetime import datetime, timezone, timedelta
 import hashlib
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import jwt
 from fastapi import HTTPException
@@ -26,12 +26,14 @@ def create_token(data, token_type:str):
         payload = {
             "sub": str(data),
             "type": token_type,
+            "jti": str(uuid4()),
             "exp": datetime.now(timezone.utc) +  timedelta(minutes=exp)
         }
     else:
         payload = {
             "sub": str(data),
             "type": token_type,
+            "jti": str(uuid4()),
             "exp": datetime.now(timezone.utc) +  timedelta(days=exp)
         }
     return jwt.encode(payload, settings.JWT_SECRET, algorithm=settings.JWT_ALGORITHM)

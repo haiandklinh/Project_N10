@@ -1,7 +1,7 @@
 from datetime import date, time
 from uuid import UUID
 
-from pydantic import ConfigDict
+from pydantic import ConfigDict, Field
 
 from schemas.base import BaseSchema
 
@@ -24,8 +24,8 @@ class StaffWorkScheduleResponse(BaseSchema) :
 
 class StaffWorkScheduleRequest(BaseSchema) :
     id_staff: UUID
-    work_day :date | None = None
-    id_work_shift :list[UUID]
+    work_day :date
+    id_work_shift :list[UUID] = Field(min_length=1)
 
 
 

@@ -4,6 +4,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.manager import Manager
+from models.manager_staff import ManagerStaff
+from models.staff import Staff
 from models.work_shift import WorkShift
 
 
@@ -20,6 +22,45 @@ class ShiftRepository:
             )
         )
 
+        return result.scalar_one_or_none()
+
+    async def get_staff_by_id_account(self, id_account):
+        result = await self.db.execute(
+            select(Staff)
+            .where(
+                Staff.id_account == id_account
+            )
+        )
+
+        return result.scalar_one_or_none()
+
+    async def get_manager_ids_for_staff(self, id_staff):
+        result = await self.db.execute(
+            select(ManagerStaff.id_manager)
+            .where(ManagerStaff.id_staff == id_staff)
+        )
+        return list(result.scalars().all())
+
+    async def is_staff_in_company(self, id_staff, id_manager) -> bool:
+        result = await self.db.execute(
+            select(ManagerStaff.id_manager)
+            .where(
+                ManagerStaff.id_staff == id_staff,
+                ManagerStaff.id_manager == id_manager,
+            )
+        )
+        return result.scalar_one_or_none() is not None
+
+    async def get_shift_by_id_for_managers(self, id_shift: UUID, manager_ids: list[UUID]):
+        if not manager_ids:
+            return None
+        result = await self.db.execute(
+            select(WorkShift)
+            .where(
+                WorkShift.id == id_shift,
+                WorkShift.id_manager.in_(manager_ids),
+            )
+        )
         return result.scalar_one_or_none()
 
     async def get_all_active_shifts(self, id_manager):

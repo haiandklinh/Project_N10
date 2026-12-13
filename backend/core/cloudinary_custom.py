@@ -1,3 +1,5 @@
+import io
+
 from cloudinary import uploader
 import cloudinary
 
@@ -18,6 +20,19 @@ class CloudinaryService:
             folder="rental_app/rooms"
         )
 
+        return {
+            "url": result["secure_url"],
+            "public_id": result["public_id"],
+        }
+
+    def upload_image_bytes(self, content: bytes, filename: str = "avatar.jpg"):
+        buf = io.BytesIO(content)
+        buf.name = filename
+        result = uploader.upload(
+            buf,
+            folder="rental_app/rooms",
+            resource_type="image",
+        )
         return {
             "url": result["secure_url"],
             "public_id": result["public_id"],

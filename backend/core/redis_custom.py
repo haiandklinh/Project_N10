@@ -28,6 +28,16 @@ class RedisClient:
     async def delete(self, key: str):
         await self._redis.delete(key)
 
+    async def getdel(self, key: str) -> str | None:
+        """Lấy và xóa key trong 1 thao tác nguyên tử (fallback get+delete nếu Redis < 6.2)."""
+        try:
+            return await self._redis.getdel(key)
+        except Exception:
+            value = await self._redis.get(key)
+            if value is not None:
+                await self._redis.delete(key)
+            return value
+
     async def exists(self, key: str) -> bool:
         return await self._redis.exists(key)
 

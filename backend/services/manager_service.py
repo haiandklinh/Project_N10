@@ -1,15 +1,19 @@
 import secrets
-from datetime import datetime
 
 from fastapi import HTTPException, WebSocketDisconnect
 
 from app.websocket.staff import websocket_staff
 from core.redis_custom import redis_client
+from core.time_utils import to_aware_local
 from repositories.manager_repository import (
+    ApprovalRequestConflictError,
+    ApprovalRequestNotFoundError,
     AttendanceAdjustmentConflictError,
     AttendanceAdjustmentNotFoundError,
+    AttendanceAdjustmentValidationError,
     ManagerRepository,
 )
+from schemas.account import MessageResponse
 from schemas.manager import CreateProfileRequest, ProfileResponse, UpdateProfileRequest, NotificationResponse, \
     ListNotificationResponse, InvitationCodeResponse, ShiftChangeRequest, LeaveDayRequest, JoinRequest, \
     ListStaffByCompany, StaffByCompany, AttendanceAdjustmentRequest
@@ -116,7 +120,7 @@ class ManagerService:
                 avatar_send_person = staff.avatar,
                 send_person = staff.full_name,
                 content=notification.content,
-                send_at=notification.created_at ,
+                send_at=to_aware_local(notification.created_at),
                 notification_type= notification.notification_type ,
                 status = notification.status ,
                 phone_number= phone_number
@@ -128,95 +132,139 @@ class ManagerService:
             notifications = result
         )
 
-    async def get_invitation_code(self,id_account,expires_in) ->InvitationCodeResponse:
+    async def get_invitation_code(self, id_account, expires_in: int) -> InvitationCodeResponse:
         manager = await self.repository.get_profile_by_id_account(id_account)
-        while True :
-            otp = str(secrets.randbelow(1000000)).zfill(6)
-            result = await redis_client.set(otp,str(manager.id),expires_in,nx=True)
-            if result :
+        if manager is None:
+            raise HTTPException(404, "Not found Manager in the system")
+
+        otp = None
+        for _ in range(20):
+            candidate = str(secrets.randbelow(1000000)).zfill(6)
+            stored = await redis_client.set(f"invite:{candidate}", str(manager.id), ex=expires_in, nx=True)
+            if stored:
+                otp = candidate
                 break
+
+        if otp is None:
+            raise HTTPException(503, "Unable to generate invitation code, please try again")
+
         return InvitationCodeResponse(
-            OTP = otp ,
+            OTP=otp,
             expires_in=expires_in
         )
     # Status = True mà Approve thành công thì message ="Update Successful" và reason sẽ rỗng
     # Status = True mà Approve thất bại thì message ="Update Failed" và reason sẽ rỗng
     # Status = False thì message sẽ rỗng  và reason sẽ ko rỗng
-    async def handle_shift_change_request(self,request : ShiftChangeRequest,id_account):
+    async def handle_shift_change_request(self, request: ShiftChangeRequest, id_account):
         manager = await self.repository.get_profile_by_id_account(id_account)
-        message =""
-        if manager is None :
-            raise HTTPException(404,"Not found Manager")
-        staff = await self.repository.get_staff_by_manager(manager.id,request.id_staff)
-        if staff is None :
-            raise HTTPException(404,"Staff not in Company")
-        current_shift = await self.repository.get_work_shift_by_id(
-            request.id_work_shift_cur
-        )
+        if manager is None:
+            raise HTTPException(404, "Not found Manager")
+        staff = await self.repository.get_staff_by_manager(manager.id, request.id_staff)
+        if staff is None:
+            raise HTTPException(404, "Staff not in Company")
 
+        current_shift = await self.repository.get_work_shift_by_id(
+            request.id_work_shift_cur,
+            id_manager=manager.id,
+        )
         change_shift = await self.repository.get_work_shift_by_id(
-            request.id_work_shift_change
+            request.id_work_shift_change,
+            id_manager=manager.id,
         )
         if current_shift is None or change_shift is None:
             raise HTTPException(404, "Work shift not found")
-        if request.status :
-            result = await self.repository.change_workshift(request.id_staff,request.id_work_shift_cur,request.id_work_shift_change,request.workday)
-            if result is True:
-                message= "Update Successful"
-            else :
-                message = "Update Failed"
-        notifications = await self.repository.create_notification_change_workshift(request.id_staff,current_shift.name,change_shift.name,request.workday,manager.id,message,request.reason)
 
-        await websocket_staff.send_to_staff(
-            staff.id_staff,
-            {
-                "Message" : message  ,
-                "Type" : notifications.notification_type ,
-                "NameWorkShiftCur" : current_shift.name ,
-                "NameWorkShiftChange" : change_shift.name ,
-                "workday" : str(request.workday) ,
-                "created_at" : str(datetime.now()),
-                "reason" : request.reason
-            }
-        )
+        try:
+            notification, message = await self.repository.resolve_shift_change_request(
+                id_manager=manager.id,
+                id_staff=request.id_staff,
+                id_work_shift_cur=request.id_work_shift_cur,
+                id_work_shift_change=request.id_work_shift_change,
+                workday=request.workday,
+                approved=request.status,
+                reason=request.reason,
+                name_work_shift_cur=current_shift.name,
+                name_work_shift_change=change_shift.name,
+            )
+        except ApprovalRequestNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ApprovalRequestConflictError as exc:
+            raise HTTPException(409, str(exc)) from exc
 
-    async def handle_leave_request(self,request :LeaveDayRequest,id_account ):
+        try:
+            await websocket_staff.send_to_staff(
+                staff.id_staff,
+                {
+                    "status": request.status,
+                    "message": message,
+                    "Message": message,
+                    "type": notification.notification_type,
+                    "Type": notification.notification_type,
+                    "NameWorkShiftCur": current_shift.name,
+                    "NameWorkShiftChange": change_shift.name,
+                    "workday": str(request.workday),
+                    "created_at": to_aware_local(notification.created_at).isoformat(),
+                    "reason": request.reason or "",
+                }
+            )
+        except (WebSocketDisconnect, OSError):
+            pass
+
+        return MessageResponse(message=message or "Rejected")
+
+    async def handle_leave_request(self, request: LeaveDayRequest, id_account):
         manager = await self.repository.get_profile_by_id_account(id_account)
-        message =""
-        if manager is None :
-            raise HTTPException(404,"Not found Manager")
-        staff = await self.repository.get_staff_by_manager(manager.id,request.id_staff)
-        if staff is None :
-            raise HTTPException(404,"Staff not in Company")
+        if manager is None:
+            raise HTTPException(404, "Not found Manager")
+        staff = await self.repository.get_staff_by_manager(manager.id, request.id_staff)
+        if staff is None:
+            raise HTTPException(404, "Staff not in Company")
+
         shift_off = await self.repository.get_work_shift_by_id(
-            request.id_work_shift_off
+            request.id_work_shift_off,
+            id_manager=manager.id,
         )
-
-        if shift_off is None :
+        if shift_off is None:
             raise HTTPException(404, "Work shift not found")
-        if request.status :
-            result = await self.repository.handle_leave_day_off(request.id_staff,request.id_work_shift_off,request.workday_off)
-            if result is True:
-                message= "Update Successful"
-            else :
-                message = "Update Failed"
-        notifications = await self.repository.create_notification_leaveday(request.id_staff,shift_off.name,request.workday_off,manager.id,message,request.reason)
 
-        await websocket_staff.send_to_staff(
-            staff.id_staff,
-            {
-                "Message" : message  ,
-                "Type" : notifications.notification_type ,
-                "NameWorkShiftOff" : shift_off.name ,
-                "workday" : str(request.workday_off) ,
-                "created_at" : str(datetime.now()),
-                "reason" : request.reason
-            }
-        )
+        try:
+            notification, message = await self.repository.resolve_leave_request(
+                id_manager=manager.id,
+                id_staff=request.id_staff,
+                id_work_shift_off=request.id_work_shift_off,
+                workday_off=request.workday_off,
+                approved=request.status,
+                reason=request.reason,
+                name_shift_off=shift_off.name,
+            )
+        except ApprovalRequestNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ApprovalRequestConflictError as exc:
+            raise HTTPException(409, str(exc)) from exc
+
+        try:
+            await websocket_staff.send_to_staff(
+                staff.id_staff,
+                {
+                    "status": request.status,
+                    "message": message,
+                    "Message": message,
+                    "type": notification.notification_type,
+                    "Type": notification.notification_type,
+                    "NameWorkShiftOff": shift_off.name,
+                    "workday": str(request.workday_off),
+                    "created_at": to_aware_local(notification.created_at).isoformat(),
+                    "reason": request.reason or "",
+                }
+            )
+        except (WebSocketDisconnect, OSError):
+            pass
+
+        return MessageResponse(message=message or "Rejected")
 
     async def handle_attendance_adjustment_request(
         self, request: AttendanceAdjustmentRequest, id_account
-    ) -> None:
+    ) -> MessageResponse:
         approved = getattr(request, "status", None)
         if not isinstance(approved, bool):
             raise HTTPException(422, "Cần có status để đồng ý hoặc từ chối yêu cầu điều chỉnh chấm công.")
@@ -238,47 +286,69 @@ class ManagerService:
             raise HTTPException(404, str(exc)) from exc
         except AttendanceAdjustmentConflictError as exc:
             raise HTTPException(409, str(exc)) from exc
+        except AttendanceAdjustmentValidationError as exc:
+            raise HTTPException(422, str(exc)) from exc
 
         content = notification.content
         try:
             await websocket_staff.send_to_staff(
                 notification.id_staff,
                 {
+                    "message": content["message"],
                     "Message": content["message"],
+                    "type": notification.notification_type,
                     "Type": notification.notification_type,
                     "id_work_schedule": content["id_work_schedule"],
                     "id_work_shift": content["id_work_shift"],
                     "workday": content["work_day"],
+                    "check_in_time": content.get("check_in_time"),
+                    "check_out_time": content.get("check_out_time"),
                     "status": content["status"],
                     "reason": content["reason"],
-                    "created_at": notification.created_at.isoformat(),
+                    "created_at": to_aware_local(notification.created_at).isoformat(),
                 },
             )
         except (WebSocketDisconnect, OSError):
-            # The response is already saved for the staff member to read later.
             pass
 
-    async def handle_join_request(
-        self, request: JoinRequest | AttendanceAdjustmentRequest, id_account,
-        attendance_adjustment: AttendanceAdjustmentRequest | None = None,
-    ):
-        if attendance_adjustment is not None:
-            return await self.handle_attendance_adjustment_request(attendance_adjustment, id_account)
+        return MessageResponse(message=content["message"])
 
+    async def handle_join_request(self, request: JoinRequest, id_account) -> MessageResponse:
         manager = await self.repository.get_profile_by_id_account(id_account)
-        if manager is None :
-            raise HTTPException(404,"Not found Manager")
-        staff = await self.repository.get_staff_by_manager(manager.id,request.id_staff)
-        if staff is not None :
-            raise HTTPException(401,"Staff is in company ")
-        if request.status is True :
-            await self.repository.add_staff_in_company_by_manager(manager.id,request.id_staff,request.position)
-        await websocket_staff.send_to_staff(
-            request.id_staff,
-            {
-                "status" :str(request.status)
-            }
-        )
+        if manager is None:
+            raise HTTPException(404, "Not found Manager")
+
+        try:
+            notification = await self.repository.resolve_join_request(
+                id_manager=manager.id,
+                id_staff=request.id_staff,
+                position=request.position,
+                approved=request.status,
+                company_name=manager.company or "",
+            )
+        except ApprovalRequestNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ApprovalRequestConflictError as exc:
+            raise HTTPException(409, str(exc)) from exc
+
+        content = notification.content
+        try:
+            await websocket_staff.send_to_staff(
+                request.id_staff,
+                {
+                    "type": notification.notification_type,
+                    "Type": notification.notification_type,
+                    "status": request.status,
+                    "message": content["message"],
+                    "Message": content["message"],
+                    "company": content.get("company", ""),
+                    "created_at": to_aware_local(notification.created_at).isoformat(),
+                }
+            )
+        except (WebSocketDisconnect, OSError):
+            pass
+
+        return MessageResponse(message=content["message"])
 
 
 

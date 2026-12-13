@@ -1,4 +1,4 @@
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.attendance_record import AttendanceRecord
@@ -178,3 +178,24 @@ class PayrollRepository:
             query = query.where(Payroll.id_staff == id_staff)
         result = await self.db.execute(query)
         return result.all()
+
+    async def get_bonus_and_deduction_totals_by_payrolls(self, payroll_ids):
+        """Tổng thưởng và tổng phạt đã gắn vào từng bảng lương (tránh N+1 query)."""
+        if not payroll_ids:
+            return {}, {}
+
+        bonus_result = await self.db.execute(
+            select(BonusSheet.id_payroll, func.coalesce(func.sum(BonusSheet.bonusAmount), 0.0))
+            .where(BonusSheet.id_payroll.in_(payroll_ids))
+            .group_by(BonusSheet.id_payroll)
+        )
+        bonus_totals = {row[0]: float(row[1] or 0.0) for row in bonus_result.all()}
+
+        deduction_result = await self.db.execute(
+            select(Deduction.id_payroll, func.coalesce(func.sum(Deduction.amount), 0.0))
+            .where(Deduction.id_payroll.in_(payroll_ids))
+            .group_by(Deduction.id_payroll)
+        )
+        deduction_totals = {row[0]: float(row[1] or 0.0) for row in deduction_result.all()}
+
+        return bonus_totals, deduction_totals

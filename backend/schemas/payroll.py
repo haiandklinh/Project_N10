@@ -24,8 +24,8 @@ class WorkShiftItem(BaseSchema):
     id_attendance: UUID
     work_day: date
     shift_name: str
-    check_in_time: datetime
-    check_out_time: datetime
+    check_in_time: datetime | None = None
+    check_out_time: datetime | None = None
     status: str | None = None
 
 
@@ -65,6 +65,8 @@ class PayrollResponse(BaseSchema):
     name_staff: str
     base_salary: float
     number_of_work_shifts: int
+    total_bonus: float = 0.0
+    total_deduction: float = 0.0
     total_salary: float
     status: str
     time_create: datetime
@@ -113,6 +115,8 @@ class PayrollHistoryItem(BaseSchema):
     name_manager: str
     base_salary: float
     number_of_work_shifts: int
+    total_bonus: float = 0.0
+    total_deduction: float = 0.0
     total_salary: float
     status: str
     time_create: datetime
@@ -127,6 +131,8 @@ class ManagerPayrollHistoryItem(BaseSchema):
     name_staff: str
     base_salary: float
     number_of_work_shifts: int
+    total_bonus: float = 0.0
+    total_deduction: float = 0.0
     total_salary: float
     status: str
     time_create: datetime

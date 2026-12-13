@@ -18,21 +18,41 @@ class ShiftService:
 
     async def get_all_shifts(
         self,
-        id_account
+        id_account,
+        id_manager=None,
     ) -> ListShiftResponse:
 
         manager = await self.repository.get_manager_by_id_account(
             id_account
         )
 
-        if manager is None:
-            raise HTTPException(
-                404,
-                "Not found Manager in the system"
-            )
+        if manager is not None:
+            target_manager_id = manager.id
+        else:
+            staff = await self.repository.get_staff_by_id_account(id_account)
+            if staff is None:
+                raise HTTPException(
+                    404,
+                    "Not found Manager in the system"
+                )
+            if id_manager is not None:
+                belongs = await self.repository.is_staff_in_company(staff.id, id_manager)
+                if not belongs:
+                    raise HTTPException(403, "Staff does not belong to this company")
+                target_manager_id = id_manager
+            else:
+                manager_ids = await self.repository.get_manager_ids_for_staff(staff.id)
+                if not manager_ids:
+                    return ListShiftResponse(data=[])
+                if len(manager_ids) > 1:
+                    raise HTTPException(
+                        400,
+                        "id_manager is required when staff belongs to multiple companies"
+                    )
+                target_manager_id = manager_ids[0]
 
         work_shifts = await self.repository.get_all_active_shifts(
-            manager.id
+            target_manager_id
         )
 
         result = [
@@ -66,16 +86,23 @@ class ShiftService:
             id_account
         )
 
-        if manager is None:
-            raise HTTPException(
-                404,
-                "Not found Manager in the system"
+        if manager is not None:
+            work_shift = await self.repository.get_shift_by_id(
+                id_shift,
+                manager.id
             )
-
-        work_shift = await self.repository.get_shift_by_id(
-            id_shift,
-            manager.id
-        )
+        else:
+            staff = await self.repository.get_staff_by_id_account(id_account)
+            if staff is None:
+                raise HTTPException(
+                    404,
+                    "Not found Manager in the system"
+                )
+            manager_ids = await self.repository.get_manager_ids_for_staff(staff.id)
+            work_shift = await self.repository.get_shift_by_id_for_managers(
+                id_shift,
+                manager_ids,
+            )
 
         if work_shift is None:
             raise HTTPException(

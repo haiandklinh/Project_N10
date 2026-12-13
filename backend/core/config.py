@@ -20,6 +20,19 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int
     REFRESH_TOKEN_EXPIRE_DAYS: int
 
+    # Application Timezone
+    APP_TIMEZONE: str = "Asia/Ho_Chi_Minh"
+
+    # Demo OTP debug whitelist (comma-separated phone numbers; empty by default = NEVER return OTP in response)
+    OTP_DEBUG_PHONES: str = ""
+
+    @property
+    def otp_debug_phones_set(self) -> set[str]:
+        if not self.OTP_DEBUG_PHONES:
+            return set()
+        raw = self.OTP_DEBUG_PHONES.replace(";", ",").replace("\n", ",")
+        return {p.strip() for p in raw.split(",") if p.strip()}
+
     #Cloudinary
     CLOUDINARY_CLOUD_NAME: str
     CLOUDINARY_API_KEY: str

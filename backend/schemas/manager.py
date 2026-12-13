@@ -41,9 +41,9 @@ class ListNotificationResponse(BaseSchema) :
     notifications: list[NotificationResponse]
 
 
-class InvitationCodeResponse(BaseSchema) :
-    OTP :str
-    expires_in :time
+class InvitationCodeResponse(BaseSchema):
+    OTP: str
+    expires_in: int
 
 class ShiftChangeRequest(BaseSchema) :
     id_staff :UUID
@@ -79,7 +79,8 @@ class ListStaffByCompany(BaseSchema) :
     data : list[StaffByCompany]
 
 class AttendanceAdjustmentRequest(BaseSchema):
-    id_work_shift : UUID
-    id_staff :UUID
-    work_day :Date
-    status :bool
+    id_work_shift: UUID
+    id_staff: UUID
+    work_day: Date
+    status: bool
+    reason: str | None = None

@@ -1,8 +1,8 @@
-from datetime import datetime
 from uuid import UUID
 
 from fastapi import HTTPException
 
+from core.time_utils import now_local, to_naive_local
 from models.bonus_sheet import BonusSheet
 from models.deduction import Deduction
 from models.payroll import Payroll
@@ -68,7 +68,7 @@ class PayrollService:
 
     async def get_staff_summary(self, id_staff, id_account) -> StaffPayrollSummary:
         manager, staff = await self._get_manager_and_staff(id_account, id_staff)
-        shift_rows, bonuses, deductions = await self._get_unpaid_data(manager.id, staff.id, datetime.now())
+        shift_rows, bonuses, deductions = await self._get_unpaid_data(manager.id, staff.id, now_local())
 
         return StaffPayrollSummary(
             id_staff=staff.id,
@@ -80,8 +80,8 @@ class PayrollService:
                     id_attendance=record.id,
                     work_day=schedule.work_day,
                     shift_name=shift.name,
-                    check_in_time=record.check_in_time,
-                    check_out_time=record.check_out_time,
+                    check_in_time=to_naive_local(record.check_in_time),
+                    check_out_time=to_naive_local(record.check_out_time),
                     status=record.status
                 )
                 for record, schedule, shift in shift_rows
@@ -110,18 +110,23 @@ class PayrollService:
     async def calculate_payroll(self, request: CalculatePayrollRequest, id_account) -> PayrollResponse:
         manager, staff = await self._get_manager_and_staff(id_account, request.id_staff)
 
-        now = datetime.now()
+        now = now_local()
         shift_rows, bonuses, deductions = await self._get_unpaid_data(manager.id, staff.id, now)
 
         if not shift_rows and not bonuses and not deductions:
             raise HTTPException(400, "No unpaid work to calculate")
 
         number_of_shifts = len(shift_rows)
-        total_bonus = sum(b.bonusAmount or 0 for b in bonuses)
-        total_deduction = sum(d.amount for d in deductions)
+        total_bonus = float(sum(b.bonusAmount or 0 for b in bonuses))
+        total_deduction = float(sum(d.amount for d in deductions))
 
-        # lương = cơ bản * số ca + thưởng - phạt
+        # lương = đơn giá 1 ca * số ca + thưởng - phạt
         total_salary = round(request.base_salary * number_of_shifts + total_bonus - total_deduction)
+        if total_salary < 0:
+            raise HTTPException(
+                400,
+                f"Total salary cannot be negative ({total_salary}). Please adjust base_salary or deductions."
+            )
 
         payroll = Payroll(
             id_staff=staff.id,
@@ -148,6 +153,8 @@ class PayrollService:
             name_staff=staff.full_name,
             base_salary=payroll.base_salary,
             number_of_work_shifts=payroll.number_of_work_shifts,
+            total_bonus=total_bonus,
+            total_deduction=total_deduction,
             total_salary=payroll.total_salary,
             status=payroll.status,
             time_create=payroll.time_create
@@ -188,7 +195,7 @@ class PayrollService:
                 reason=request.reason,
                 amount=request.amount,
                 status=APPROVED,
-                created_at=datetime.now()
+                created_at=now_local()
             )
         )
 
@@ -209,6 +216,9 @@ class PayrollService:
             raise HTTPException(404, "Not found Staff in the system")
 
         rows = await self.repository.get_payrolls_by_staff(staff.id, id_manager)
+        bonus_totals, deduction_totals = await self.repository.get_bonus_and_deduction_totals_by_payrolls(
+            [payroll.id for payroll, _ in rows]
+        )
 
         return ListPayrollHistory(
             data=[
@@ -219,6 +229,8 @@ class PayrollService:
                     name_manager=manager.full_name,
                     base_salary=payroll.base_salary,
                     number_of_work_shifts=payroll.number_of_work_shifts,
+                    total_bonus=bonus_totals.get(payroll.id, 0.0),
+                    total_deduction=deduction_totals.get(payroll.id, 0.0),
                     total_salary=payroll.total_salary,
                     status=payroll.status,
                     time_create=payroll.time_create
@@ -237,6 +249,9 @@ class PayrollService:
                 raise HTTPException(404, "Staff not in Company")
 
         rows = await self.repository.get_payrolls_by_manager(manager.id, id_staff)
+        bonus_totals, deduction_totals = await self.repository.get_bonus_and_deduction_totals_by_payrolls(
+            [payroll.id for payroll, _ in rows]
+        )
 
         return ListManagerPayrollHistory(
             data=[
@@ -246,6 +261,8 @@ class PayrollService:
                     name_staff=staff.full_name,
                     base_salary=payroll.base_salary,
                     number_of_work_shifts=payroll.number_of_work_shifts,
+                    total_bonus=bonus_totals.get(payroll.id, 0.0),
+                    total_deduction=deduction_totals.get(payroll.id, 0.0),
                     total_salary=payroll.total_salary,
                     status=payroll.status,
                     time_create=payroll.time_create

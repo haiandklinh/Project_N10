@@ -35,7 +35,8 @@ class WorkScheduleService:
         # ==========================================
 
         schedules = await self.repository.get_by_staff_ids(
-            staff_ids
+            staff_ids,
+            manager.id
         )
         # ==========================================
         # 4. Group theo staff_id + work_day
@@ -76,9 +77,9 @@ class WorkScheduleService:
                     StaffWorkScheduleResponse(
                         id_staff=staff.id,
                         name_staff=staff.full_name,
-                        position=position,
+                        position=position or "",
                         work_day=work_day,
-                        avatar=staff.avatar,
+                        avatar=staff.avatar or "",
                         status="Nhân viên có ca làm việc ",
                         data=[
                             WorkShift.model_validate(shift)
@@ -95,9 +96,9 @@ class WorkScheduleService:
                     StaffWorkScheduleResponse(
                         id_staff = staff.id,
                         name_staff=staff.full_name,
-                        position=position,
+                        position=position or "",
                         work_day=None,
-                        avatar=staff.avatar,
+                        avatar=staff.avatar or "",
                         status="Nhân viên chưa có ca làm việc",
                         data=[]
                     )
@@ -108,21 +109,41 @@ class WorkScheduleService:
         )
 
     async def assign_work_schedules(self,request:StaffWorkScheduleRequest,id_account)->StaffWorkScheduleResponse:
-        work_shifts = await self.repository.get_work_shift_by_id(request.id_work_shift)
-        if len(work_shifts) < len(request.id_work_shift) :
-            raise HTTPException(404, f"{len(request.id_work_shift)-len(work_shifts)} Work Shift is not exist in system")
         manager = await self.repository.get_manager_by_id_account(id_account)
-        staff ,position = await self.repository.get_staff_by_id(request.id_staff,manager.id)
-        if staff is None :
-            raise HTTPException(404, "User not exist in System")
+        if manager is None:
+            raise HTTPException(404, "Not Found Manager")
 
-        await self.repository.assign_work_schedules(request.id_work_shift,request.id_staff,request.work_day)
+        staff_row = await self.repository.get_staff_by_id(request.id_staff, manager.id)
+        if staff_row is None:
+            raise HTTPException(404, "Staff not in Company")
+        staff, position = staff_row
+
+        unique_shift_ids = list(dict.fromkeys(request.id_work_shift))
+        work_shifts = await self.repository.get_work_shift_by_id(unique_shift_ids, manager.id)
+        if len(work_shifts) < len(unique_shift_ids):
+            raise HTTPException(
+                404,
+                f"{len(unique_shift_ids) - len(work_shifts)} Work Shift is not exist or inactive"
+            )
+
+        existing_shift_ids = await self.repository.get_existing_active_shift_ids(
+            request.id_staff,
+            request.work_day,
+            unique_shift_ids,
+        )
+        if existing_shift_ids:
+            raise HTTPException(
+                409,
+                "Staff is already assigned to one or more of these shifts on this day"
+            )
+
+        await self.repository.assign_work_schedules(unique_shift_ids, request.id_staff, request.work_day)
         return StaffWorkScheduleResponse(
             id_staff= request.id_staff ,
             name_staff =staff.full_name ,
-            position= position ,
+            position= position or "" ,
             work_day= request.work_day,
-            avatar= staff.avatar ,
+            avatar= staff.avatar or "" ,
             status ="Tạo lịch làm cho nhân viên thành công" ,
             data = [
                 WorkShift(

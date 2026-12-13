@@ -1,5 +1,6 @@
 from datetime import date
 from typing import Optional
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 
@@ -31,7 +32,7 @@ async def check_out(
     return await service.check_out(request, id_account)
 @router.get('', response_model=ListAttendanceRecordResponse)
 async def get_attendance_record(
-    id_manager: str,
+    id_manager: UUID,
     start_date: Optional[date] = Query(None, description="Ngày bắt đầu (YYYY-MM-DD)"),
     end_date: Optional[date] = Query(None, description="Ngày kết thúc (YYYY-MM-DD)"),
     page: int = Query(1, ge=1, description="Trang hiện tại"),
