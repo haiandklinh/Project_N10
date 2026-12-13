@@ -58,8 +58,11 @@ public class AuthRepositoryImpl implements AuthRepository {
     }
 
     @Override
-    public Completable register(String phoneNumber, String password) {
-        return authApi.register(new RegisterRequest(phoneNumber, password))
+    public Completable register(String phoneNumber, String password, String resetToken) {
+        if (resetToken == null || resetToken.trim().isEmpty()) {
+            return Completable.error(new AppException("Phiên xác thực OTP đã hết hạn. Vui lòng xác thực lại.", 400, "MISSING_RESET_TOKEN"));
+        }
+        return authApi.register(new RegisterRequest(phoneNumber, password, resetToken.trim()))
                 .compose(ApiErrorMapper.forCompletable("Đăng ký thất bại"));
     }
 
@@ -125,22 +128,29 @@ public class AuthRepositoryImpl implements AuthRepository {
                 ? authApi.verifyRegisterOtp(request)
                 : authApi.verifyForgotPasswordOtp(request);
 
-        return call.flatMap(res -> res.isVerified()
-                        ? Single.just(res.getResetToken() != null ? res.getResetToken() : phoneNumber)
-                        : Single.<String>error(new AppException("Mã OTP không đúng hoặc đã hết hạn", 400, "INVALID_OTP")))
+        return call.flatMap(res -> {
+                    if (res != null && res.isVerified()
+                            && res.getResetToken() != null && !res.getResetToken().trim().isEmpty()) {
+                        return Single.just(res.getResetToken().trim());
+                    }
+                    return Single.<String>error(new AppException("Mã OTP không đúng hoặc đã hết hạn", 400, "INVALID_OTP"));
+                })
                 .compose(ApiErrorMapper.forSingle("Mã OTP không đúng hoặc đã hết hạn"));
     }
 
     @Override
-    public Completable resetPassword(String phoneNumber, String newPassword) {
+    public Completable resetPassword(String phoneNumber, String newPassword, String resetToken) {
         if (phoneNumber == null || phoneNumber.isEmpty()) {
             return Completable.error(new IllegalArgumentException("Số điện thoại không hợp lệ"));
         }
         if (newPassword == null || newPassword.length() < 6) {
             return Completable.error(new IllegalArgumentException("Mật khẩu phải chứa ít nhất 6 ký tự"));
         }
+        if (resetToken == null || resetToken.trim().isEmpty()) {
+            return Completable.error(new AppException("Phiên xác thực OTP đã hết hạn. Vui lòng xác thực lại.", 400, "MISSING_RESET_TOKEN"));
+        }
 
-        return authApi.resetPassword(new ResetPasswordRequest(phoneNumber, newPassword))
+        return authApi.resetPassword(new ResetPasswordRequest(phoneNumber, newPassword, resetToken.trim()))
                 .flatMapCompletable(response -> {
                     if (response != null && "Reset Success".equalsIgnoreCase(response.getMessage())) {
                         return Completable.complete();
@@ -152,6 +162,13 @@ public class AuthRepositoryImpl implements AuthRepository {
                     }
                 })
                 .compose(ApiErrorMapper.forCompletable("Đặt lại mật khẩu thất bại"));
+    }
+
+    @Override
+    public Completable changePassword(String currentPassword, String newPassword) {
+        return authApi.changePassword(new ChangePasswordRequest(currentPassword, newPassword))
+                .ignoreElement()
+                .compose(ApiErrorMapper.forCompletable("Đổi mật khẩu thất bại"));
     }
 
     // --- Private helpers ---

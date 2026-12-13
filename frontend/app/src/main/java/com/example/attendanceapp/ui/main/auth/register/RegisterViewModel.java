@@ -33,6 +33,9 @@ public class RegisterViewModel extends ViewModel {
     private final MutableLiveData<Boolean> isLoading = new MutableLiveData<>(false);
     private final MutableLiveData<OtpState> otpState = new MutableLiveData<>(OtpState.Idle.INSTANCE);
 
+    private String verifiedPhone = "";
+    private String verifiedResetToken = "";
+
     @Inject
     public RegisterViewModel(RegisterUseCase registerUseCase, @ApplicationContext Context context) {
         this.registerUseCase = registerUseCase;
@@ -82,6 +85,8 @@ public class RegisterViewModel extends ViewModel {
 
     /** Hàm gửi OTP thực tế sau khi đã kiểm tra trùng */
     private void sendOtpInternal(String phone) {
+        verifiedPhone = "";
+        verifiedResetToken = "";
         disposables.add(registerUseCase.sendOtp(phone)
                 .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())
@@ -118,12 +123,15 @@ public class RegisterViewModel extends ViewModel {
                 .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(
-                        result -> {
+                        resetToken -> {
                             isLoading.setValue(false);
+                            verifiedPhone = phone != null ? phone.trim() : "";
+                            verifiedResetToken = resetToken != null ? resetToken.trim() : "";
                             otpState.setValue(OtpState.Verified.INSTANCE);
                         },
                         error -> {
                             isLoading.setValue(false);
+                            verifiedResetToken = "";
                             otpState.setValue(new OtpState.Error(error.getMessage()));
                         }
                 ));
@@ -131,15 +139,23 @@ public class RegisterViewModel extends ViewModel {
 
     /** Đăng ký tài khoản */
     public void register(String phone, String password) {
+        String cleanPhone = phone != null ? phone.trim() : "";
+        if (verifiedResetToken == null || verifiedResetToken.isEmpty() || !cleanPhone.equals(verifiedPhone)) {
+            registerState.setValue(new RegisterState.Error("Phiên xác thực OTP đã hết hạn. Vui lòng xác thực lại OTP."));
+            return;
+        }
+
         isLoading.setValue(true);
         registerState.setValue(RegisterState.Loading.INSTANCE);
 
-        disposables.add(registerUseCase.execute(phone, password)
+        disposables.add(registerUseCase.execute(cleanPhone, password, verifiedResetToken)
                 .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(
                         () -> {
                             isLoading.setValue(false);
+                            verifiedPhone = "";
+                            verifiedResetToken = "";
                             registerState.setValue(new RegisterState.Success());
                         },
                         error -> {

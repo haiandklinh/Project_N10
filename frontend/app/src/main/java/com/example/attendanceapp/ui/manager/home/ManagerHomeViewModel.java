@@ -1,5 +1,6 @@
 package com.example.attendanceapp.ui.manager.home;
 
+import androidx.annotation.VisibleForTesting;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
@@ -26,8 +27,12 @@ import com.example.attendanceapp.domain.usecase.profile.GetCurrentUserUseCase;
 import com.example.attendanceapp.domain.usecase.profile.GetProfileUseCase;
 import com.example.attendanceapp.domain.usecase.profile.ObserveCurrentUserUseCase;
 
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -241,9 +246,8 @@ public class ManagerHomeViewModel extends ViewModel {
     }
 
     private void loadTodayAttendanceRecords() {
-        if (companyId == null || companyId.trim().isEmpty()) return;
         String todayStr = LocalDate.now().toString();
-        disposables.add(attendanceRepository.getAttendanceRecords(companyId, todayStr, todayStr, 1, 100)
+        disposables.add(attendanceRepository.getManagerAttendanceRecords(null, todayStr, todayStr, null, 1, 100)
                 .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(resp -> {
@@ -361,7 +365,7 @@ public class ManagerHomeViewModel extends ViewModel {
                                                 }
                                             } catch (Exception ignored) {}
 
-                                            if (savedStatus == null && !isPastDate) {
+                                            if (savedStatus == null && (approvalType == ApprovalRequestType.ADJUSTMENT || !isPastDate)) {
                                                 approvalCount++;
                                             }
                                         }
@@ -424,7 +428,8 @@ public class ManagerHomeViewModel extends ViewModel {
                     if (matchStaff && matchShift) {
                         matchedRecord = rec;
                         break;
-                    } else if (matchShift && matchedRecord == null) {
+                    } else if (matchStaff && matchedRecord == null
+                            && (rec.getShiftName() == null || rec.getShiftName().trim().isEmpty())) {
                         matchedRecord = rec;
                     }
                 }
@@ -536,11 +541,38 @@ public class ManagerHomeViewModel extends ViewModel {
         return false;
     }
 
-    private static LocalTime parseTime(Object obj) {
+    @VisibleForTesting
+    static LocalTime parseTime(Object obj) {
         if (obj == null) return null;
+        if (obj instanceof Number) {
+            long ts = ((Number) obj).longValue();
+            if (ts > 0) {
+                try {
+                    Instant instant = (ts < 100_000_000_000L)
+                            ? Instant.ofEpochSecond(ts)
+                            : Instant.ofEpochMilli(ts);
+                    return instant.atZone(ZoneId.systemDefault()).toLocalTime();
+                } catch (Exception ignored) {}
+            }
+        }
         String s = obj.toString().trim();
-        if (s.isEmpty()) return null;
+        if (s.isEmpty() || "null".equalsIgnoreCase(s)) return null;
         try {
+            if (s.matches("^\\d+(\\.\\d+)?$")) {
+                double seconds = Double.parseDouble(s);
+                return Instant.ofEpochMilli((long) (seconds * 1000))
+                        .atZone(ZoneId.systemDefault())
+                        .toLocalTime();
+            }
+            if (s.contains("T")) {
+                try {
+                    return LocalDateTime.parse(s).toLocalTime();
+                } catch (Exception ignored) {
+                    return OffsetDateTime.parse(s)
+                            .atZoneSameInstant(ZoneId.systemDefault())
+                            .toLocalTime();
+                }
+            }
             return LocalTime.parse(s);
         } catch (Exception e) {
             try {

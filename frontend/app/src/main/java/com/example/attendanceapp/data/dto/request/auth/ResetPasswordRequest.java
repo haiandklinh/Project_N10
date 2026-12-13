@@ -5,13 +5,20 @@ import com.google.gson.annotations.SerializedName;
 public class ResetPasswordRequest {
     @SerializedName("phone_number")
     private String phoneNumber;
-    
+
     @SerializedName("password")
     private String newPassword;
 
-    public ResetPasswordRequest(String phoneNumber, String newPassword) {
+    @SerializedName("reset_token")
+    private String resetToken;
+
+    public ResetPasswordRequest() {
+    }
+
+    public ResetPasswordRequest(String phoneNumber, String newPassword, String resetToken) {
         this.phoneNumber = phoneNumber;
         this.newPassword = newPassword;
+        this.resetToken = resetToken;
     }
 
     public String getPhoneNumber() {
@@ -28,5 +35,13 @@ public class ResetPasswordRequest {
 
     public void setNewPassword(String newPassword) {
         this.newPassword = newPassword;
+    }
+
+    public String getResetToken() {
+        return resetToken;
+    }
+
+    public void setResetToken(String resetToken) {
+        this.resetToken = resetToken;
     }
 }

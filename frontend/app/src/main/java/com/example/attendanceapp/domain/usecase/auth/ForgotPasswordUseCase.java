@@ -45,15 +45,18 @@ public class ForgotPasswordUseCase {
     }
 
     /**
-     * Đặt lại mật khẩu mới
+     * Đặt lại mật khẩu mới (kèm reset_token single-use từ verify-otp)
      */
-    public Completable resetPassword(String phoneNumber, String newPassword) {
+    public Completable resetPassword(String phoneNumber, String newPassword, String resetToken) {
         if (phoneNumber == null || phoneNumber.isEmpty()) {
             return Completable.error(new IllegalArgumentException("Số điện thoại không hợp lệ"));
         }
         if (newPassword == null || newPassword.length() < 6) {
             return Completable.error(new IllegalArgumentException("Mật khẩu phải chứa ít nhất 6 ký tự"));
         }
-        return authRepository.resetPassword(phoneNumber, newPassword);
+        if (resetToken == null || resetToken.trim().isEmpty()) {
+            return Completable.error(new IllegalArgumentException("Phiên xác thực OTP đã hết hạn"));
+        }
+        return authRepository.resetPassword(phoneNumber, newPassword, resetToken);
     }
 }

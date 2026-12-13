@@ -21,6 +21,7 @@ import javax.inject.Inject;
 import dagger.hilt.android.qualifiers.ApplicationContext;
 import io.reactivex.rxjava3.core.Completable;
 import io.reactivex.rxjava3.core.Single;
+import io.reactivex.rxjava3.schedulers.Schedulers;
 
 public class UpdateProfileUseCase {
 
@@ -85,7 +86,8 @@ public class UpdateProfileUseCase {
                     return staffRepository
                             .updateProfile(new UpdateStaffProfileRequest(name, genderStr, avatarStr, dobStr))
                             .ignoreElement();
-                });
+                })
+                .subscribeOn(Schedulers.io());
     }
 
     /**
@@ -120,6 +122,6 @@ public class UpdateProfileUseCase {
                             )).ignoreElement();
                         }
                     });
-        });
+        }).subscribeOn(Schedulers.io());
     }
 }

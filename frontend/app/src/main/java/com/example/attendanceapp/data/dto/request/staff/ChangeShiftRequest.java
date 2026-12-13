@@ -3,16 +3,13 @@ package com.example.attendanceapp.data.dto.request.staff;
 import com.google.gson.annotations.SerializedName;
 
 public class ChangeShiftRequest {
-    @SerializedName(value = "id_work_shift_current", alternate = {"id_work_shift_cur", "current_shift_id", "id_shift_current", "shift_id_current"})
+    @SerializedName("id_work_shift_current")
     private String currentShiftId;
 
-    @SerializedName("id_work_shift_cur")
-    private String currentShiftIdCur;
-
-    @SerializedName(value = "id_work_shift_change", alternate = {"id_work_shift_target", "target_shift_id", "id_shift_change", "shift_id_change"})
+    @SerializedName("id_work_shift_change")
     private String targetShiftId;
 
-    @SerializedName(value = "workday", alternate = {"work_day", "date"})
+    @SerializedName("workday")
     private String workDay;
 
     @SerializedName("reason")
@@ -23,7 +20,6 @@ public class ChangeShiftRequest {
 
     public ChangeShiftRequest(String currentShiftId, String targetShiftId, String workDay, String reason) {
         this.currentShiftId = currentShiftId;
-        this.currentShiftIdCur = currentShiftId;
         this.targetShiftId = targetShiftId;
         this.workDay = workDay;
         this.reason = reason;
@@ -35,7 +31,6 @@ public class ChangeShiftRequest {
 
     public void setCurrentShiftId(String currentShiftId) {
         this.currentShiftId = currentShiftId;
-        this.currentShiftIdCur = currentShiftId;
     }
 
     public String getTargetShiftId() {

@@ -3,6 +3,9 @@ package com.example.attendanceapp.data.dto.response.attendance;
 import com.google.gson.annotations.SerializedName;
 
 public class AttendanceRecordItemResponse {
+    @SerializedName(value = "id_work_schedule", alternate = {"work_schedule_id", "workScheduleId"})
+    private String workScheduleId;
+
     @SerializedName(value = "check_in_time", alternate = {"checkInTime", "check_in"})
     private Object checkInTime; // Có thể là String hoặc Long tuỳ server
 
@@ -12,7 +15,7 @@ public class AttendanceRecordItemResponse {
     @SerializedName(value = "workday", alternate = {"work_day", "date"})
     private String workday;
 
-    @SerializedName(value = "name_shift", alternate = {"shift_name", "shiftName", "name"})
+    @SerializedName(value = "name_shift", alternate = {"shift_name", "shiftName"})
     private String shiftName;
 
     @SerializedName("start_time")
@@ -24,7 +27,7 @@ public class AttendanceRecordItemResponse {
     @SerializedName("status")
     private String status;
 
-    @SerializedName(value = "name_staff", alternate = {"staff_name", "employee_name", "name"})
+    @SerializedName(value = "name_staff", alternate = {"staff_name", "employee_name"})
     private String staffName;
 
     @SerializedName(value = "id_staff", alternate = {"staff_id", "employee_id"})
@@ -35,6 +38,9 @@ public class AttendanceRecordItemResponse {
 
     public AttendanceRecordItemResponse() {
     }
+
+    public String getWorkScheduleId() { return workScheduleId; }
+    public void setWorkScheduleId(String workScheduleId) { this.workScheduleId = workScheduleId; }
 
     public Object getCheckInTime() { return checkInTime; }
     public void setCheckInTime(Object checkInTime) { this.checkInTime = checkInTime; }

@@ -267,9 +267,15 @@ public class RegisterFragment extends Fragment {
                 showStep(2);
                 binding.layoutStep2.tilPassword.setError(errorMsg);
             }
+        } else if (errorMsg.contains("OTP") || errorMsg.contains("xác thực") || errorMsg.contains("token")) {
+            resetPhoneVerification();
+            showStep(1);
+            Toast.makeText(requireContext(), errorMsg, Toast.LENGTH_LONG).show();
         } else {
             if (!isPhoneVerified) {
                 showStep(1);
+            } else {
+                Toast.makeText(requireContext(), errorMsg, Toast.LENGTH_LONG).show();
             }
         }
     }

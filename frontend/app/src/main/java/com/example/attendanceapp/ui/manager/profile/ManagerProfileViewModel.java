@@ -99,26 +99,22 @@ public class ManagerProfileViewModel extends ViewModel {
                     }
                 }, throwable -> {}));
 
-        // 2. Lấy số lượng có mặt hôm nay
-        UserAccount user = userAccount.getValue();
-        String managerId = (user != null && user.getCompanyId() != null) ? user.getCompanyId() : null;
-        if (managerId != null) {
-            String today = LocalDate.now().toString();
-            disposables.add(attendanceRepository.getAttendanceRecords(managerId, today, today, 1, 100)
-                    .subscribeOn(Schedulers.io())
-                    .observeOn(AndroidSchedulers.mainThread())
-                    .subscribe(resp -> {
-                        if (resp != null && resp.getData() != null) {
-                            Set<String> presentStaffIds = new HashSet<>();
-                            for (com.example.attendanceapp.data.dto.response.attendance.AttendanceRecordItemResponse record : resp.getData()) {
-                                if (record.getStaffId() != null) {
-                                    presentStaffIds.add(record.getStaffId());
-                                }
+        // 2. Lấy số lượng có mặt hôm nay (dùng API dành riêng cho Quản lý)
+        String today = LocalDate.now().toString();
+        disposables.add(attendanceRepository.getManagerAttendanceRecords(null, today, today, null, 1, 100)
+                .subscribeOn(Schedulers.io())
+                .observeOn(AndroidSchedulers.mainThread())
+                .subscribe(resp -> {
+                    if (resp != null && resp.getData() != null) {
+                        Set<String> presentStaffIds = new HashSet<>();
+                        for (com.example.attendanceapp.data.dto.response.attendance.AttendanceRecordItemResponse record : resp.getData()) {
+                            if (record != null && record.getStaffId() != null && record.getCheckInTime() != null) {
+                                presentStaffIds.add(record.getStaffId());
                             }
-                            presentEmployees.setValue(presentStaffIds.size());
                         }
-                    }, throwable -> {}));
-        }
+                        presentEmployees.setValue(presentStaffIds.size());
+                    }
+                }, throwable -> {}));
     }
 
     public void logout() {

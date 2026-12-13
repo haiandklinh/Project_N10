@@ -11,12 +11,13 @@ import retrofit2.http.GET;
 import retrofit2.http.PATCH;
 import retrofit2.http.POST;
 import retrofit2.http.Path;
+import retrofit2.http.Query;
 
 public interface ShiftApi {
 
-    // 1. GET /shifts - Get All Shifts
+    // 1. GET /shifts - Get All Shifts (Manager: no param, Staff: id_manager)
     @GET("shifts")
-    Single<BaseListResponse<ShiftItemResponse>> getShifts();
+    Single<BaseListResponse<ShiftItemResponse>> getShifts(@Query("id_manager") String managerId);
 
     // 2. GET /shifts/{id_shift} - Get Shift Detail
     @GET("shifts/{id_shift}")

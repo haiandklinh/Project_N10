@@ -12,14 +12,18 @@ import android.util.Log;
 import android.widget.Toast;
 
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 
 import com.example.attendanceapp.BuildConfig;
 import com.example.attendanceapp.data.local.StaffAvatarCache;
-
-import org.json.JSONObject;
+import com.example.attendanceapp.data.local.TokenManager;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.util.concurrent.TimeUnit;
 
@@ -38,15 +42,127 @@ import okhttp3.Response;
  */
 public final class CloudImageUploader {
 
+    public interface TokenProvider {
+        @Nullable
+        String getAccessToken();
+    }
+
     private static final String TAG = "CloudImageUploader";
 
-    private static final OkHttpClient HTTP_CLIENT = new OkHttpClient.Builder()
+    private static final OkHttpClient DEFAULT_HTTP_CLIENT = new OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .build();
 
+    @Nullable
+    private static volatile TokenProvider tokenProvider;
+
+    @Nullable
+    private static volatile OkHttpClient customHttpClient;
+
     private CloudImageUploader() {}
+
+    public static void setTokenProvider(@Nullable TokenProvider provider) {
+        tokenProvider = provider;
+    }
+
+    public static void setHttpClient(@Nullable OkHttpClient client) {
+        customHttpClient = client;
+    }
+
+    @VisibleForTesting
+    public static void resetForTesting() {
+        tokenProvider = null;
+        customHttpClient = null;
+    }
+
+    private static OkHttpClient getHttpClient() {
+        OkHttpClient client = customHttpClient;
+        return client != null ? client : DEFAULT_HTTP_CLIENT;
+    }
+
+    @VisibleForTesting
+    @Nullable
+    public static String resolveAccessToken(@Nullable Context context) {
+        TokenProvider provider = tokenProvider;
+        if (provider != null) {
+            String provided = provider.getAccessToken();
+            if (provided != null && !provided.trim().isEmpty()) {
+                return provided.trim();
+            }
+        }
+        if (context != null) {
+            try {
+                String stored = new TokenManager(context.getApplicationContext()).getAccessToken();
+                if (stored != null && !stored.trim().isEmpty()) {
+                    return stored.trim();
+                }
+            } catch (Exception ignored) {}
+        }
+        return null;
+    }
+
+    @VisibleForTesting
+    public static Request buildUploadRequest(String baseUrl, File file, @Nullable String accessToken) {
+        String normalizedBase = (baseUrl != null && baseUrl.endsWith("/"))
+                ? baseUrl
+                : (baseUrl != null ? baseUrl + "/" : "");
+        String uploadUrl = normalizedBase + "upload";
+
+        RequestBody fileBody = RequestBody.create(file, MediaType.parse("image/jpeg"));
+        RequestBody requestBody = new MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart("file", file.getName(), fileBody)
+                .build();
+
+        Request.Builder requestBuilder = new Request.Builder()
+                .url(uploadUrl)
+                .post(requestBody);
+
+        if (accessToken != null && !accessToken.trim().isEmpty()) {
+            requestBuilder.header("Authorization", "Bearer " + accessToken.trim());
+        }
+
+        return requestBuilder.build();
+    }
+
+    @VisibleForTesting
+    @Nullable
+    public static String parseUploadUrl(@Nullable String responseBody) {
+        if (responseBody == null || responseBody.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            JsonElement parsed = JsonParser.parseString(responseBody.trim());
+            if (!parsed.isJsonObject()) {
+                return null;
+            }
+            JsonObject json = parsed.getAsJsonObject();
+            JsonElement urlEl = json.get("url");
+            if (urlEl == null || urlEl.isJsonNull()) {
+                return null;
+            }
+            String secureUrl = urlEl.getAsString().trim();
+            if (secureUrl.startsWith("http://") || secureUrl.startsWith("https://")) {
+                return secureUrl;
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    @VisibleForTesting
+    @Nullable
+    public static String uploadFileSync(String baseUrl, File file, @Nullable String accessToken) throws IOException {
+        Request request = buildUploadRequest(baseUrl, file, accessToken);
+        try (Response response = getHttpClient().newCall(request).execute()) {
+            String bodyStr = response.body() != null ? response.body().string() : "";
+            if (response.isSuccessful()) {
+                return parseUploadUrl(bodyStr);
+            }
+            throw new IOException("Upload failed (HTTP " + response.code() + "): " + bodyStr);
+        }
+    }
 
     public static Single<String> uploadAvatarSingle(Context context, @Nullable String uriOrPath) {
         return Single.fromCallable(() -> uploadAvatarSync(context, uriOrPath))
@@ -108,27 +224,14 @@ public final class CloudImageUploader {
     @Nullable
     private static String uploadToBackend(Context context, File file) {
         try {
-            RequestBody fileBody = RequestBody.create(file, MediaType.parse("image/jpeg"));
-            MultipartBody.Builder builder = new MultipartBody.Builder()
-                    .setType(MultipartBody.FORM)
-                    .addFormDataPart("file", file.getName(), fileBody);
+            String accessToken = resolveAccessToken(context);
+            Request request = buildUploadRequest(BuildConfig.BASE_URL, file, accessToken);
 
-            RequestBody requestBody = builder.build();
-
-            String uploadUrl = BuildConfig.BASE_URL + "upload";
-
-            Request request = new Request.Builder()
-                    .url(uploadUrl)
-                    .post(requestBody)
-                    .build();
-
-            try (Response response = HTTP_CLIENT.newCall(request).execute()) {
+            try (Response response = getHttpClient().newCall(request).execute()) {
                 if (response.isSuccessful() && response.body() != null) {
                     String bodyStr = response.body().string().trim();
-                    JSONObject json = new JSONObject(bodyStr);
-                    // Lấy url từ JSON response của backend (/upload)
-                    String secureUrl = json.optString("url", "");
-                    if (secureUrl.startsWith("http://") || secureUrl.startsWith("https://")) {
+                    String secureUrl = parseUploadUrl(bodyStr);
+                    if (secureUrl != null) {
                         return secureUrl;
                     }
                 } else {

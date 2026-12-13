@@ -1,5 +1,6 @@
 package com.example.attendanceapp.data.remote;
 
+import com.example.attendanceapp.data.dto.request.auth.ChangePasswordRequest;
 import com.example.attendanceapp.data.dto.request.auth.CheckPhoneRequest;
 import com.example.attendanceapp.data.dto.request.auth.LoginRequest;
 import com.example.attendanceapp.data.dto.request.auth.RefreshTokenRequest; // Bổ sung DTO này
@@ -49,6 +50,9 @@ public interface AuthApi {
 
     @PATCH("auth/forgot-password/reset")
     Single<com.example.attendanceapp.data.dto.response.auth.MessageResponse> resetPassword(@Body ResetPasswordRequest request);
+
+    @PATCH("auth/change-password")
+    Single<com.example.attendanceapp.data.dto.response.auth.MessageResponse> changePassword(@Body ChangePasswordRequest request);
 
     // Chỉ dùng trong Authenticator, giữ Call để gọi đồng bộ
     @POST("auth/refresh_token")

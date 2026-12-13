@@ -13,7 +13,7 @@ public interface AuthRepository {
 
     Single<Boolean> checkPhoneExists(String phoneNumber);
 
-    Completable register(String phoneNumber, String password);
+    Completable register(String phoneNumber, String password, String resetToken);
 
     /** Đăng nhập, lưu token, bật cờ đã đăng nhập. KHÔNG lấy profile (profile lấy sau khi chọn Role). */
     Completable login(String phoneNumber, String password);
@@ -24,5 +24,7 @@ public interface AuthRepository {
 
     Single<String> verifyOtp(String phoneNumber, String otp, OtpPurpose purpose);
 
-    Completable resetPassword(String phoneNumber, String newPassword);
+    Completable resetPassword(String phoneNumber, String newPassword, String resetToken);
+
+    Completable changePassword(String currentPassword, String newPassword);
 }

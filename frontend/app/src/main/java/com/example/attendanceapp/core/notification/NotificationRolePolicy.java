@@ -48,12 +48,14 @@ public final class NotificationRolePolicy {
             case "WORK_SCHEDULE_ASSIGNED":
             case "SCHEDULE_UPDATED":
             case "SCHEDULE":
+            case "JOIN_COMPANY_RESPONSE":
             case "JOIN_COMPANY_REQUEST_RESPONSE":
             case "CHANGE_WORK_SHIFT_RESPONSE":
             case "SHIFT_CHANGE_RESPONSE":
             case "SHIFT_CHANGE_APPROVED":
             case "CHANGE_WORK_SHIFT_REJECTED":
             case "SHIFT_CHANGE_REJECTED":
+            case "CHANGE_LEAVE_RESPONSE":
             case "CHANGE_LEAVE_REQUEST_RESPONSE":
             case "LEAVE_RESPONSE":
             case "LEAVE_APPROVED":
@@ -117,6 +119,7 @@ public final class NotificationRolePolicy {
         }
         switch (rawType.trim().toUpperCase(Locale.US)) {
             case "CHANGE_LEAVE_REQUEST":
+            case "CHANGE_LEAVE_RESPONSE":
             case "CHANGE_LEAVE_REQUEST_RESPONSE":
             case "LEAVE_REQUEST":
             case "LEAVE_RESPONSE":
@@ -154,6 +157,7 @@ public final class NotificationRolePolicy {
                 return NotificationType.PAYROLL;
 
             case "JOIN_COMPANY_REQUEST":
+            case "JOIN_COMPANY_RESPONSE":
             case "JOIN_COMPANY_REQUEST_RESPONSE":
             default:
                 return NotificationType.SYSTEM;

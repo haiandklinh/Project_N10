@@ -21,11 +21,17 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    val debugBaseUrl = (project.findProperty("DEBUG_BASE_URL") as String?)
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?.let { if (it.endsWith("/")) it else "$it/" }
+        ?: "http://10.0.2.2:8000/"
+
     buildTypes {
         debug {
-          //  buildConfigField("String", "BASE_URL", "\"http://192.168.1.226:8000/\"")
-        buildConfigField("String", "BASE_URL", "\"https://attendance-api-wt4i.onrender.com/\"")
-
+            // Mặc định trỏ về backend local trên Android Emulator (10.0.2.2:8000).
+            // Máy thật cùng Wi-Fi có thể build với: -PDEBUG_BASE_URL=http://<IP_LAN>:8000/
+            buildConfigField("String", "BASE_URL", "\"$debugBaseUrl\"")
         }
         release {
             isMinifyEnabled = true

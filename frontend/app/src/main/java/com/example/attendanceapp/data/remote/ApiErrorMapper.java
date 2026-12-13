@@ -90,6 +90,14 @@ public final class ApiErrorMapper {
                 message = "Không tìm thấy thông tin quản lý cho mã mời này";
             } else if (lowerMessage.contains("not approve")) {
                 message = "Yêu cầu gia nhập chưa được quản lý phê duyệt";
+            } else if (lowerMessage.contains("current password is incorrect")) {
+                message = "Mật khẩu hiện tại không chính xác";
+            } else if (lowerMessage.contains("new password must be different")) {
+                message = "Mật khẩu mới không được trùng với mật khẩu hiện tại";
+            } else if (lowerMessage.contains("verification token")) {
+                message = "Phiên xác thực OTP không hợp lệ hoặc đã hết hạn. Vui lòng xác thực lại.";
+            } else if (lowerMessage.equals("distance is not valid")) {
+                message = "Bạn đang ở ngoài phạm vi cho phép để chấm công";
             }
         }
 

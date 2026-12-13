@@ -26,12 +26,23 @@ public interface AttendanceApi {
             @Body CheckOutRequest request
     );
 
-    // 3. GET /attendances - Get Attendance Record
+    // 3. GET /attendances - Get Attendance Record (Staff)
     @GET("attendances")
     Single<AttendanceRecordPageResponse> getAttendanceRecords(
             @Query("id_manager") String managerId,
             @Query("start_date") String startDate,
             @Query("end_date") String endDate,
+            @Query("page") Integer page,
+            @Query("size") Integer size
+    );
+
+    // 4. GET /managers/me/attendances - Get Company Attendance Records (Manager)
+    @GET("managers/me/attendances")
+    Single<AttendanceRecordPageResponse> getManagerAttendanceRecords(
+            @Query("id_staff") String staffId,
+            @Query("start_date") String startDate,
+            @Query("end_date") String endDate,
+            @Query("status") String status,
             @Query("page") Integer page,
             @Query("size") Integer size
     );

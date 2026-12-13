@@ -53,10 +53,10 @@ public class RegisterUseCase {
     }
 
     /**
-     * Đăng ký tài khoản mới và xóa sạch dữ liệu tài khoản cũ trong bộ nhớ local.
+     * Đăng ký tài khoản mới (kèm reset_token single-use từ verify-otp) và xóa sạch dữ liệu cũ trong local.
      */
-    public Completable execute(String phoneNumber, String password) {
-        return authRepository.register(phoneNumber, password)
+    public Completable execute(String phoneNumber, String password, String resetToken) {
+        return authRepository.register(phoneNumber, password, resetToken)
                 .andThen(Completable.fromAction(() -> {
                     tokenManager.clearTokens();
                     appStateRepository.clearSession();

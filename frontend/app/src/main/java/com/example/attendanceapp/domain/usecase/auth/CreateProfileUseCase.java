@@ -18,6 +18,7 @@ import javax.inject.Inject;
 import dagger.hilt.android.qualifiers.ApplicationContext;
 import io.reactivex.rxjava3.core.Completable;
 import io.reactivex.rxjava3.core.Single;
+import io.reactivex.rxjava3.schedulers.Schedulers;
 
 public class CreateProfileUseCase {
 
@@ -50,6 +51,7 @@ public class CreateProfileUseCase {
                             toApiGender(gender),
                             cleanAvatar);
                 })
+                .subscribeOn(Schedulers.io())
                 .flatMap(staffRepository::createProfile)
                 .ignoreElement();
     }
@@ -69,6 +71,7 @@ public class CreateProfileUseCase {
                             toApiDate(dob)
                     );
                 })
+                .subscribeOn(Schedulers.io())
                 .flatMap(staffRepository::updateProfile)
                 .ignoreElement();
     }
@@ -94,6 +97,7 @@ public class CreateProfileUseCase {
                             toApiGender(gender),
                             cleanAvatar);
                 })
+                .subscribeOn(Schedulers.io())
                 .flatMap(managerRepository::createProfile)
                 .ignoreElement();
     }
@@ -108,12 +112,17 @@ public class CreateProfileUseCase {
         if (invitationCode == null || invitationCode.trim().isEmpty()) {
             return Single.error(new IllegalArgumentException("Mã mời không được để trống"));
         }
-        String cleanAvatar = "";
-        if (context != null && avatar != null && !avatar.trim().isEmpty()) {
-            String cloudUrl = CloudImageUploader.uploadAvatarSync(context, avatar);
-            cleanAvatar = (cloudUrl != null) ? cloudUrl : "";
-        }
-        return staffRepository.joinWithInvitationCode(invitationCode.trim(), name, cleanAvatar)
+        String trimmedCode = invitationCode.trim();
+        return Single.fromCallable(() -> {
+                    String cleanAvatar = "";
+                    if (context != null && avatar != null && !avatar.trim().isEmpty()) {
+                        String cloudUrl = CloudImageUploader.uploadAvatarSync(context, avatar);
+                        cleanAvatar = (cloudUrl != null) ? cloudUrl : "";
+                    }
+                    return cleanAvatar;
+                })
+                .subscribeOn(Schedulers.io())
+                .flatMap(cleanAvatar -> staffRepository.joinWithInvitationCode(trimmedCode, name, cleanAvatar))
                 .map(managerInfo -> managerInfo.getCompanyName());
     }
 

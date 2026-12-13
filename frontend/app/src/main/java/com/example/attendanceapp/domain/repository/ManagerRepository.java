@@ -4,6 +4,7 @@ import com.example.attendanceapp.data.dto.request.manager.CalculatePayrollReques
 import com.example.attendanceapp.data.dto.request.manager.CreateBonusRequest;
 import com.example.attendanceapp.data.dto.request.manager.CreateDeductionRequest;
 import com.example.attendanceapp.data.dto.request.manager.CreateManagerProfileRequest;
+import com.example.attendanceapp.data.dto.request.manager.HandleAttendanceAdjustmentRequest;
 import com.example.attendanceapp.data.dto.request.manager.HandleJoinRequest;
 import com.example.attendanceapp.data.dto.request.manager.HandleLeaveRequest;
 import com.example.attendanceapp.data.dto.request.manager.HandleShiftChangeRequest;
@@ -43,6 +44,8 @@ public interface ManagerRepository {
     Completable handleLeaveRequest(HandleLeaveRequest request);
 
     Completable handleJoinRequest(HandleJoinRequest request);
+
+    Completable handleAttendanceAdjustment(HandleAttendanceAdjustmentRequest request);
 
     Single<BaseListResponse<StaffItemResponse>> getStaffs();
 

@@ -11,6 +11,7 @@ import androidx.fragment.app.Fragment;
 
 import com.example.attendanceapp.R;
 import com.example.attendanceapp.core.utils.ColorUtil;
+import com.example.attendanceapp.core.utils.PayrollCalculator;
 import com.example.attendanceapp.data.dto.response.staff.StaffPayrollResponse;
 import com.example.attendanceapp.databinding.FragmentPayrollDetailBinding;
 import com.example.attendanceapp.domain.repository.SessionRepository;
@@ -71,13 +72,17 @@ public class EmployeePayrollDetailFragment extends Fragment {
             return;
         }
         DecimalFormat df = new DecimalFormat("#,###");
+        double shiftRate = payrollData.getBaseSalary();
+        int shifts = payrollData.getNumberOfWorkShifts();
+        double baseShiftPay = PayrollCalculator.calculateBaseShiftPay(shiftRate, shifts);
         String shareContent = "📋 THÔNG TIN PHIẾU LƯƠNG\n"
                 + "• Nhân viên: " + binding.tvEmployeeName.getText().toString() + "\n"
                 + "• Kỳ lương: " + month + "\n"
                 + "• Đơn vị: " + binding.tvDepartment.getText().toString() + "\n"
                 + "-----------------------------\n"
-                + "• Lương cơ bản: " + df.format((long) payrollData.getBaseSalary()) + " đ\n"
-                + "• Số ca làm thực tế: " + payrollData.getNumberOfWorkShifts() + " ca\n"
+                + "• Đơn giá 1 ca: " + df.format((long) shiftRate) + " đ/ca\n"
+                + "• Số ca làm thực tế: " + shifts + " ca\n"
+                + "• Lương theo ca: " + df.format((long) baseShiftPay) + " đ\n"
                 + "• Thưởng & phụ cấp: " + binding.rowBonus.tvRowValue.getText().toString() + "\n"
                 + "• Khấu trừ & phạt: " + binding.rowDeductions.tvRowValue.getText().toString() + "\n"
                 + "-----------------------------\n"
@@ -121,39 +126,41 @@ public class EmployeePayrollDetailFragment extends Fragment {
         DecimalFormat df = new DecimalFormat("#,###");
 
         if (payrollData != null) {
-            double base = payrollData.getBaseSalary();
+            double shiftRate = payrollData.getBaseSalary();
             double total = payrollData.getTotalSalary();
             int shifts = payrollData.getNumberOfWorkShifts();
+            double baseShiftPay = PayrollCalculator.calculateBaseShiftPay(shiftRate, shifts);
+            double totalBonus = payrollData.getTotalBonus();
+            double totalDeduction = payrollData.getTotalDeduction();
 
             if (payrollData.getCompanyName() != null && !payrollData.getCompanyName().isEmpty()) {
                 binding.tvDepartment.setText(payrollData.getCompanyName());
             }
 
-            // Lương cơ bản
+            // Lương theo ca (đơn giá 1 ca * số ca)
             binding.rowBaseSalary.ivRowIcon.setImageResource(R.drawable.ic_money);
-            binding.rowBaseSalary.tvRowLabel.setText("Lương cơ bản");
-            binding.rowBaseSalary.tvRowValue.setText(df.format((long) base) + " đ");
+            binding.rowBaseSalary.tvRowLabel.setText("Lương theo ca (" + df.format((long) shiftRate) + " đ/ca)");
+            binding.rowBaseSalary.tvRowValue.setText(df.format((long) baseShiftPay) + " đ");
 
             // Ngày / Ca công thực tế
             binding.rowActualWork.ivRowIcon.setImageResource(R.drawable.ic_calendar);
             binding.rowActualWork.tvRowLabel.setText("Ca làm việc thực tế");
             binding.rowActualWork.tvRowValue.setText(shifts + " ca");
 
-            // Thưởng & phụ cấp
-            double bonusEstimate = Math.max(0, total - base);
+            // Thưởng & phụ cấp (số thực từ backend)
             binding.rowBonus.ivRowIcon.setImageResource(R.drawable.ic_gift);
             binding.rowBonus.tvRowLabel.setText("Thưởng & phụ cấp");
-            binding.rowBonus.tvRowValue.setText(bonusEstimate > 0 ? "+" + df.format((long) bonusEstimate) + " đ" : "0 đ");
+            binding.rowBonus.tvRowValue.setText(totalBonus > 0 ? "+" + df.format((long) totalBonus) + " đ" : "0 đ");
             binding.rowBonus.tvRowValue.setTextColor(
                     ColorUtil.getThemeColor(binding.rowBonus.tvRowValue, R.attr.colorAttendancePresent)
             );
 
-            // Khấu trừ
+            // Khấu trừ & phạt (số thực từ backend)
             binding.rowDeductions.ivRowIcon.setImageResource(R.drawable.ic_heart_broken);
             binding.rowDeductions.tvRowLabel.setText("Khấu trừ & phạt");
-            binding.rowDeductions.tvRowValue.setText("0 đ");
+            binding.rowDeductions.tvRowValue.setText(totalDeduction > 0 ? "-" + df.format((long) totalDeduction) + " đ" : "0 đ");
             binding.rowDeductions.tvRowValue.setTextColor(
-                    ColorUtil.getThemeColor(binding.rowBonus.tvRowValue, R.attr.colorAttendanceAbsent)
+                    ColorUtil.getThemeColor(binding.rowDeductions.tvRowValue, R.attr.colorAttendanceAbsent)
             );
 
             // Tổng thực lĩnh
@@ -169,8 +176,8 @@ public class EmployeePayrollDetailFragment extends Fragment {
 
             // 3 Card tóm tắt phía dưới
             binding.tvSummaryDays.setText(String.valueOf(shifts));
-            binding.tvSummaryBonus.setText(bonusEstimate > 0 ? "+" + formatShortAmount(bonusEstimate) : "0");
-            binding.tvSummaryDeduction.setText("0");
+            binding.tvSummaryBonus.setText(totalBonus > 0 ? "+" + formatShortAmount(totalBonus) : "0");
+            binding.tvSummaryDeduction.setText(totalDeduction > 0 ? "-" + formatShortAmount(totalDeduction) : "0");
 
             if (isPaid) {
                 binding.tvPaymentDate.setVisibility(View.VISIBLE);

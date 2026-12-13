@@ -251,13 +251,17 @@ public class WebSocketNotificationManager {
                     type = NotificationType.SCHEDULE;
                     break;
 
+                case "JOIN_COMPANY_RESPONSE":
                 case "JOIN_COMPANY_REQUEST_RESPONSE":
                     boolean isApprovedReq = !"false".equalsIgnoreCase(data.optString("status", "true"))
-                            && !data.optString("message", "").toLowerCase().contains("từ chối")
-                            && !data.optString("message", "").toLowerCase().contains("reject");
+                            && !data.optString("message", data.optString("Message", "")).toLowerCase(Locale.US).contains("từ chối")
+                            && !data.optString("message", data.optString("Message", "")).toLowerCase(Locale.US).contains("reject");
                     joinApprovalSubject.onNext(isApprovedReq);
-                    title = "Kết quả yêu cầu gia nhập";
-                    message = data.optString("message", data.optString("Message", "Quản lý đã phản hồi yêu cầu gia nhập của bạn."));
+                    title = isApprovedReq ? "Yêu cầu gia nhập đã được duyệt" : "Yêu cầu gia nhập bị từ chối";
+                    message = data.optString("message", data.optString("Message",
+                            isApprovedReq
+                                    ? "Chúc mừng! Quản lý đã phê duyệt yêu cầu gia nhập công ty của bạn."
+                                    : "Rất tiếc! Yêu cầu gia nhập công ty của bạn đã bị từ chối."));
                     type = NotificationType.SYSTEM;
                     break;
 
@@ -291,6 +295,7 @@ public class WebSocketNotificationManager {
                     type = NotificationType.LEAVE;
                     break;
 
+                case "CHANGE_LEAVE_RESPONSE":
                 case "CHANGE_LEAVE_REQUEST_RESPONSE":
                 case "LEAVE_RESPONSE":
                 case "LEAVE_APPROVED":
@@ -386,7 +391,8 @@ public class WebSocketNotificationManager {
                     return true;
                 }
             }
-            String message = data.optString("message", data.optString("Message", "")).toLowerCase(Locale.US);
+            String message = data.optString("message",
+                    data.optString("Message", data.optString("message ", ""))).toLowerCase(Locale.US);
             if (message.contains("từ chối") || message.contains("không chấp thuận")
                     || message.contains("reject") || message.contains("refuse")) {
                 return false;
@@ -403,7 +409,7 @@ public class WebSocketNotificationManager {
         String message = "";
         if (data != null) {
             message = data.optString("message", data.optString("Message",
-                    data.optString("reason", data.optString("Reason", "")))).trim();
+                    data.optString("message ", data.optString("reason", data.optString("Reason", ""))))).trim();
         }
         if (message.isEmpty()) {
             return approved ? approvedMessage : rejectedMessage;

@@ -10,12 +10,16 @@ public class RegisterRequest {
     @SerializedName("password")
     private String password;
 
+    @SerializedName("reset_token")
+    private String resetToken;
+
     public RegisterRequest() {
     }
 
-    public RegisterRequest(String phoneNumber, String password) {
+    public RegisterRequest(String phoneNumber, String password, String resetToken) {
         this.phoneNumber = phoneNumber;
         this.password = password;
+        this.resetToken = resetToken;
     }
 
     public String getPhoneNumber() {
@@ -32,6 +36,14 @@ public class RegisterRequest {
 
     public void setPassword(String password) {
         this.password = password;
+    }
+
+    public String getResetToken() {
+        return resetToken;
+    }
+
+    public void setResetToken(String resetToken) {
+        this.resetToken = resetToken;
     }
 
 }

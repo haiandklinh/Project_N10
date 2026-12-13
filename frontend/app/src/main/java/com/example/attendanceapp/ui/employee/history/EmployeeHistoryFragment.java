@@ -8,6 +8,7 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
@@ -493,7 +494,8 @@ public class EmployeeHistoryFragment extends Fragment {
         }
     }
 
-    private LocalTime parseTime(Object timeObj) {
+    @VisibleForTesting
+    static LocalTime parseTime(Object timeObj) {
         if (timeObj == null) return null;
         String timeStr = timeObj.toString().trim();
         if (timeStr.isEmpty()) return null;

@@ -3,7 +3,9 @@ package com.example.attendanceapp.data.repository;
 import com.example.attendanceapp.data.dto.request.shift.ShiftItemRequest;
 import com.example.attendanceapp.data.dto.response.shift.ShiftItemResponse;
 import com.example.attendanceapp.data.local.dao.ShiftDao;
+import com.example.attendanceapp.data.local.dao.UserDao;
 import com.example.attendanceapp.data.local.entity.ShiftEntity;
+import com.example.attendanceapp.data.local.entity.UserEntity;
 import com.example.attendanceapp.data.local.pref.SharedPreferenceApp;
 import com.example.attendanceapp.data.remote.ApiErrorMapper;
 import com.example.attendanceapp.data.remote.ShiftApi;
@@ -12,6 +14,7 @@ import com.example.attendanceapp.domain.repository.ShiftRepository;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import javax.inject.Inject;
@@ -31,12 +34,19 @@ import retrofit2.HttpException;
 public class ShiftRepositoryImpl implements ShiftRepository {
     private final ShiftApi shiftApi;
     private final ShiftDao shiftDao;
+    private final UserDao userDao;
     private final SharedPreferenceApp sharedPreferenceApp;
 
     @Inject
-    public ShiftRepositoryImpl(ShiftApi shiftApi, ShiftDao shiftDao, SharedPreferenceApp sharedPreferenceApp) {
+    public ShiftRepositoryImpl(
+            ShiftApi shiftApi,
+            ShiftDao shiftDao,
+            UserDao userDao,
+            SharedPreferenceApp sharedPreferenceApp
+    ) {
         this.shiftApi = shiftApi;
         this.shiftDao = shiftDao;
+        this.userDao = userDao;
         this.sharedPreferenceApp = sharedPreferenceApp;
     }
 
@@ -52,7 +62,26 @@ public class ShiftRepositoryImpl implements ShiftRepository {
 
     @Override
     public Single<List<ShiftOption>> getShifts() {
-        return shiftApi.getShifts()
+        Single<Optional<UserEntity>> currentUserSingle = userDao.getCurrentUserSingle()
+                .map(Optional::of)
+                .onErrorReturnItem(Optional.empty())
+                .defaultIfEmpty(Optional.empty());
+
+        return currentUserSingle
+                .flatMap(optUser -> {
+                    String managerId = null;
+                    if (optUser.isPresent()) {
+                        UserEntity u = optUser.get();
+                        String role = u.getRole();
+                        String cid = u.getCompanyId();
+                        boolean isStaff = role != null
+                                && ("EMPLOYEE".equalsIgnoreCase(role.trim()) || "STAFF".equalsIgnoreCase(role.trim()));
+                        if (isStaff && cid != null && !cid.trim().isEmpty()) {
+                            managerId = cid.trim();
+                        }
+                    }
+                    return shiftApi.getShifts(managerId);
+                })
                 .map(res -> mapToDomainList(res.getData()))
                 .flatMap(domainList -> {
                     List<ShiftEntity> entities = domainList.stream()

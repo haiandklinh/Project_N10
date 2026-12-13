@@ -424,8 +424,8 @@ public class ManagerPayrollFragment extends Fragment {
 
     private void showSalaryConfigDialog() {
         SharedPreferences prefs = requireContext().getSharedPreferences("SALARY_CONFIG_PREFS", Context.MODE_PRIVATE);
-        String savedBaseStr = prefs.getString("rate_fulltime", "");
-        String savedShiftRateStr = prefs.getString("rate_parttime", "");
+        String savedShiftRateStr = prefs.getString("rate_parttime", prefs.getString("rate_morning", ""));
+        String savedFulltimeRateStr = prefs.getString("rate_fulltime", "");
 
         LinearLayout layout = new LinearLayout(requireContext());
         layout.setOrientation(LinearLayout.VERTICAL);
@@ -433,39 +433,39 @@ public class ManagerPayrollFragment extends Fragment {
         int padV = getResources().getDimensionPixelSize(R.dimen.spacing_m);
         layout.setPadding(padH, padV, padH, 0);
 
-        com.google.android.material.textfield.TextInputLayout tilBase = new com.google.android.material.textfield.TextInputLayout(requireContext());
-        tilBase.setHint("Lương cơ bản mặc định (VNĐ/tháng)");
-        com.google.android.material.textfield.TextInputEditText etBase = new com.google.android.material.textfield.TextInputEditText(tilBase.getContext());
-        etBase.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        if (!savedBaseStr.isEmpty()) etBase.setText(savedBaseStr);
-        tilBase.addView(etBase);
-        layout.addView(tilBase);
-
         com.google.android.material.textfield.TextInputLayout tilShift = new com.google.android.material.textfield.TextInputLayout(requireContext());
-        tilShift.setHint("Đơn giá ca mặc định (VNĐ/ca)");
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = getResources().getDimensionPixelSize(R.dimen.spacing_m);
-        tilShift.setLayoutParams(lp);
+        tilShift.setHint("Đơn giá 1 ca mặc định (VNĐ/ca)");
         com.google.android.material.textfield.TextInputEditText etShift = new com.google.android.material.textfield.TextInputEditText(tilShift.getContext());
         etShift.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        if (!savedShiftRateStr.isEmpty()) etShift.setText(savedShiftRateStr);
+        if (savedShiftRateStr != null && !savedShiftRateStr.isEmpty()) etShift.setText(savedShiftRateStr);
         tilShift.addView(etShift);
         layout.addView(tilShift);
 
+        com.google.android.material.textfield.TextInputLayout tilFulltime = new com.google.android.material.textfield.TextInputLayout(requireContext());
+        tilFulltime.setHint("Đơn giá 1 ca Full-time (VNĐ/ca)");
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = getResources().getDimensionPixelSize(R.dimen.spacing_m);
+        tilFulltime.setLayoutParams(lp);
+        com.google.android.material.textfield.TextInputEditText etFulltime = new com.google.android.material.textfield.TextInputEditText(tilFulltime.getContext());
+        etFulltime.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        if (savedFulltimeRateStr != null && !savedFulltimeRateStr.isEmpty()) etFulltime.setText(savedFulltimeRateStr);
+        tilFulltime.addView(etFulltime);
+        layout.addView(tilFulltime);
+
         new MaterialAlertDialogBuilder(requireContext())
-                .setTitle("Cấu hình mức lương công ty")
-                .setMessage("Thiết lập mức lương cơ bản và đơn giá ca làm mặc định áp dụng khi chốt lương:")
+                .setTitle("Cấu hình đơn giá ca")
+                .setMessage("Thiết lập đơn giá cho MỘT ca làm việc áp dụng khi chốt lương (Tổng lương = Đơn giá ca × Số ca + Thưởng - Phạt):")
                 .setView(layout)
                 .setPositiveButton("Lưu cấu hình", (dialog, which) -> {
-                    String baseInput = etBase.getText() != null ? etBase.getText().toString().trim().replaceAll("[.,]", "") : "";
                     String shiftInput = etShift.getText() != null ? etShift.getText().toString().trim().replaceAll("[.,]", "") : "";
+                    String fulltimeInput = etFulltime.getText() != null ? etFulltime.getText().toString().trim().replaceAll("[.,]", "") : "";
 
                     prefs.edit()
-                            .putString("rate_fulltime", baseInput)
                             .putString("rate_parttime", shiftInput)
+                            .putString("rate_fulltime", fulltimeInput)
                             .apply();
 
-                    Toast.makeText(getContext(), "Đã lưu cấu hình mức lương thành công!", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(getContext(), "Đã lưu cấu hình đơn giá ca thành công!", Toast.LENGTH_SHORT).show();
                 })
                 .setNegativeButton("Hủy", null)
                 .show();
@@ -493,30 +493,37 @@ public class ManagerPayrollFragment extends Fragment {
 
     private void confirmAllPayrolls() {
         SharedPreferences prefs = requireContext().getSharedPreferences("SALARY_CONFIG_PREFS", Context.MODE_PRIVATE);
-        String defaultRateStr = prefs.getString("rate_fulltime", null);
-        double defaultBaseSalary = 0.0;
-        if (defaultRateStr != null && !defaultRateStr.trim().isEmpty()) {
-            try {
-                defaultBaseSalary = Double.parseDouble(defaultRateStr.replaceAll("[.,]", ""));
-            } catch (Exception ignored) {}
+        double defaultShiftRate = 0.0;
+        String[] keys = {"rate_parttime", "rate_morning", "rate_fulltime"};
+        for (String key : keys) {
+            String valStr = prefs.getString(key, null);
+            if (valStr != null && !valStr.trim().isEmpty()) {
+                try {
+                    double parsed = Double.parseDouble(valStr.replaceAll("[.,]", ""));
+                    if (parsed > 0) {
+                        defaultShiftRate = parsed;
+                        break;
+                    }
+                } catch (Exception ignored) {}
+            }
         }
 
-        if (defaultBaseSalary <= 0) {
-            promptBaseSalaryForBulkCalculation();
+        if (defaultShiftRate <= 0) {
+            promptShiftRateForBulkCalculation();
             return;
         }
 
-        executeBulkPayrollCalculation(defaultBaseSalary);
+        executeBulkPayrollCalculation(defaultShiftRate);
     }
 
-    private void promptBaseSalaryForBulkCalculation() {
+    private void promptShiftRateForBulkCalculation() {
         android.widget.FrameLayout container = new android.widget.FrameLayout(requireContext());
         int paddingHorizontal = getResources().getDimensionPixelSize(R.dimen.spacing_l);
         int paddingTop = getResources().getDimensionPixelSize(R.dimen.spacing_m);
         container.setPadding(paddingHorizontal, paddingTop, paddingHorizontal, 0);
 
         com.google.android.material.textfield.TextInputLayout inputLayout = new com.google.android.material.textfield.TextInputLayout(requireContext());
-        inputLayout.setHint("Lương cơ bản mặc định (VNĐ)");
+        inputLayout.setHint("Đơn giá 1 ca mặc định (VNĐ/ca)");
 
         com.google.android.material.textfield.TextInputEditText editText = new com.google.android.material.textfield.TextInputEditText(inputLayout.getContext());
         editText.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
@@ -524,22 +531,22 @@ public class ManagerPayrollFragment extends Fragment {
         container.addView(inputLayout);
 
         new MaterialAlertDialogBuilder(requireContext())
-                .setTitle("Thiết lập lương cơ bản để chốt hàng loạt")
-                .setMessage("Chưa tìm thấy cấu hình lương cơ bản. Vui lòng nhập mức lương cơ bản áp dụng cho danh sách nhân viên:")
+                .setTitle("Thiết lập đơn giá 1 ca để chốt hàng loạt")
+                .setMessage("Chưa tìm thấy cấu hình đơn giá ca. Vui lòng nhập đơn giá cho MỘT ca làm việc (VNĐ/ca) áp dụng cho danh sách nhân viên:")
                 .setView(container)
                 .setPositiveButton("Tiếp tục", (dialog, which) -> {
                     String input = editText.getText() != null ? editText.getText().toString().trim().replaceAll("[.,]", "") : "";
                     if (input.isEmpty()) {
-                        Toast.makeText(getContext(), "Vui lòng nhập mức lương hợp lệ", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(getContext(), "Vui lòng nhập đơn giá ca hợp lệ", Toast.LENGTH_SHORT).show();
                         return;
                     }
                     try {
-                        double enteredSalary = Double.parseDouble(input);
-                        if (enteredSalary <= 0) {
-                            Toast.makeText(getContext(), "Mức lương phải lớn hơn 0", Toast.LENGTH_SHORT).show();
+                        double enteredShiftRate = Double.parseDouble(input);
+                        if (enteredShiftRate <= 0) {
+                            Toast.makeText(getContext(), "Đơn giá ca phải lớn hơn 0", Toast.LENGTH_SHORT).show();
                             return;
                         }
-                        executeBulkPayrollCalculation(enteredSalary);
+                        executeBulkPayrollCalculation(enteredShiftRate);
                     } catch (NumberFormatException e) {
                         Toast.makeText(getContext(), "Số tiền không hợp lệ", Toast.LENGTH_SHORT).show();
                     }
@@ -548,21 +555,24 @@ public class ManagerPayrollFragment extends Fragment {
                 .show();
     }
 
-    private void executeBulkPayrollCalculation(double baseSalary) {
+    private void executeBulkPayrollCalculation(double shiftRate) {
         int total = employeeList.size();
         final int[] finishedCount = {0};
+        final int[] successCount = {0};
+        final int[] failCount = {0};
 
         Toast.makeText(getContext(), "Đang tiến hành chốt lương cho " + total + " nhân sự...", Toast.LENGTH_SHORT).show();
 
         for (ManagerEmployeeItem emp : employeeList) {
             if (emp.getUserId() == null || emp.getUserId().isEmpty()) {
                 finishedCount[0]++;
+                failCount[0]++;
                 if (finishedCount[0] == total) {
-                    loadPayrollFromApi();
+                    notifyBulkResult(total, successCount[0], failCount[0]);
                 }
                 continue;
             }
-            CalculatePayrollRequest req = new CalculatePayrollRequest(emp.getUserId(), baseSalary);
+            CalculatePayrollRequest req = new CalculatePayrollRequest(emp.getUserId(), shiftRate);
             disposables.add(
                     managerRepository.calculatePayroll(req)
                             .subscribeOn(Schedulers.io())
@@ -570,21 +580,31 @@ public class ManagerPayrollFragment extends Fragment {
                             .subscribe(
                                     res -> {
                                         finishedCount[0]++;
+                                        successCount[0]++;
                                         if (finishedCount[0] == total) {
-                                            Toast.makeText(getContext(), "Đã chốt và tính lương thành công cho " + total + " nhân sự!", Toast.LENGTH_SHORT).show();
-                                            loadPayrollFromApi();
+                                            notifyBulkResult(total, successCount[0], failCount[0]);
                                         }
                                     },
                                     err -> {
                                         finishedCount[0]++;
+                                        failCount[0]++;
                                         if (finishedCount[0] == total) {
-                                            Toast.makeText(getContext(), "Đã hoàn thành chốt lương đợt này!", Toast.LENGTH_SHORT).show();
-                                            loadPayrollFromApi();
+                                            notifyBulkResult(total, successCount[0], failCount[0]);
                                         }
                                     }
                             )
             );
         }
+    }
+
+    private void notifyBulkResult(int total, int success, int failed) {
+        if (getContext() != null) {
+            String msg = failed == 0
+                    ? "Đã chốt lương thành công cho " + success + "/" + total + " nhân sự!"
+                    : "Đã chốt thành công " + success + "/" + total + " nhân sự (" + failed + " nhân sự không có công mới hoặc tổng lương âm).";
+            Toast.makeText(getContext(), msg, Toast.LENGTH_LONG).show();
+        }
+        loadPayrollFromApi();
     }
 
     @Override

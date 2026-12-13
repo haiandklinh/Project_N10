@@ -19,6 +19,12 @@ public class CalculatePayrollResponse implements Serializable {
     @SerializedName("number_of_work_shifts")
     private int numberOfWorkShifts;
 
+    @SerializedName("total_bonus")
+    private double totalBonus;
+
+    @SerializedName("total_deduction")
+    private double totalDeduction;
+
     @SerializedName("total_salary")
     private double totalSalary;
 
@@ -68,6 +74,22 @@ public class CalculatePayrollResponse implements Serializable {
 
     public void setNumberOfWorkShifts(int numberOfWorkShifts) {
         this.numberOfWorkShifts = numberOfWorkShifts;
+    }
+
+    public double getTotalBonus() {
+        return totalBonus;
+    }
+
+    public void setTotalBonus(double totalBonus) {
+        this.totalBonus = totalBonus;
+    }
+
+    public double getTotalDeduction() {
+        return totalDeduction;
+    }
+
+    public void setTotalDeduction(double totalDeduction) {
+        this.totalDeduction = totalDeduction;
     }
 
     public double getTotalSalary() {

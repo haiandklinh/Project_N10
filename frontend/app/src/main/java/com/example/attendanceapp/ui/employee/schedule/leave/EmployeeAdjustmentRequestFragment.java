@@ -209,11 +209,10 @@ public class EmployeeAdjustmentRequestFragment extends Fragment {
                                             if (ws != null && dateStr.equals(wsDate) && ws.getShifts() != null) {
                                                 for (StaffWorkScheduleResponse.ShiftInfo si : ws.getShifts()) {
                                                     if (si != null) {
-                                                        // Ưu tiên workScheduleId (ID cụ thể của ca trong lịch làm việc)
-                                                        // Giúp backend xác định chính xác bản ghi cần điều chỉnh công.
-                                                        String shiftId = (si.getWorkScheduleId() != null && !si.getWorkScheduleId().trim().isEmpty())
-                                                                ? si.getWorkScheduleId().trim()
-                                                                : (si.getShiftId() != null ? si.getShiftId().trim() : "shift_01");
+                                                        // Backend yêu cầu đúng id_work_shift (UUID của ca làm việc), KHÔNG phải id_work_schedule (F2).
+                                                        String shiftId = (si.getShiftId() != null && !si.getShiftId().trim().isEmpty())
+                                                                ? si.getShiftId().trim()
+                                                                : (si.getWorkScheduleId() != null ? si.getWorkScheduleId().trim() : "shift_01");
                                                         String shiftName = si.getShiftName() != null ? si.getShiftName().trim() : "Ca làm việc";
                                                         String timeRange = "";
                                                         if (si.getStartTime() != null && si.getEndTime() != null) {
@@ -303,6 +302,8 @@ public class EmployeeAdjustmentRequestFragment extends Fragment {
                 binding.tilDate.setError(null);
                 binding.tilShiftInfo.setError(null);
                 binding.tilAdjustmentType.setError(null);
+                binding.tilCheckInTime.setError(null);
+                binding.tilCheckOutTime.setError(null);
                 binding.tilReason.setError(null);
             }
 
@@ -313,6 +314,8 @@ public class EmployeeAdjustmentRequestFragment extends Fragment {
         binding.etDate.addTextChangedListener(clearErrorWatcher);
         binding.actShiftInfo.addTextChangedListener(clearErrorWatcher);
         binding.actAdjustmentType.addTextChangedListener(clearErrorWatcher);
+        binding.etCheckInTime.addTextChangedListener(clearErrorWatcher);
+        binding.etCheckOutTime.addTextChangedListener(clearErrorWatcher);
         binding.etReason.addTextChangedListener(clearErrorWatcher);
     }
 
@@ -337,6 +340,17 @@ public class EmployeeAdjustmentRequestFragment extends Fragment {
 
             if (TextUtils.isEmpty(type)) {
                 binding.tilAdjustmentType.setError("Vui lòng chọn loại điều chỉnh");
+                return;
+            }
+
+            if (TextUtils.isEmpty(checkIn) && TextUtils.isEmpty(checkOut)) {
+                binding.tilCheckInTime.setError("Cần nhập ít nhất giờ vào hoặc giờ ra");
+                binding.tilCheckOutTime.setError("Cần nhập ít nhất giờ vào hoặc giờ ra");
+                return;
+            }
+
+            if (!TextUtils.isEmpty(checkIn) && !TextUtils.isEmpty(checkOut) && checkOut.compareTo(checkIn) <= 0) {
+                binding.tilCheckOutTime.setError("Giờ ra phải sau giờ vào");
                 return;
             }
 

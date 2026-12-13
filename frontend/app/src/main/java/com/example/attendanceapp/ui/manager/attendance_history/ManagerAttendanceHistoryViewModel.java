@@ -1,6 +1,7 @@
 package com.example.attendanceapp.ui.manager.attendance_history;
 
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
@@ -174,18 +175,7 @@ public class ManagerAttendanceHistoryViewModel extends ViewModel {
         String startStr = startDate.toString();
         String endStr = endDate.toString();
 
-        Single<String> companyIdSingle = sessionRepository.getCurrentUser()
-                .map(user -> user.getCompanyId() != null ? user.getCompanyId() : "")
-                .defaultIfEmpty("")
-                .subscribeOn(Schedulers.io());
-
-        Single<AttendanceRecordPageResponse> attendanceSingle = companyIdSingle.flatMap(companyId -> {
-            if (companyId.isEmpty()) {
-                return Single.just(new AttendanceRecordPageResponse());
-            }
-            return attendanceRepository.getAttendanceRecords(companyId, startStr, endStr, 1, 500)
-                    .onErrorReturnItem(new AttendanceRecordPageResponse());
-        }).onErrorReturnItem(new AttendanceRecordPageResponse());
+        Single<AttendanceRecordPageResponse> attendanceSingle = fetchManagerAttendancesAllPages(startStr, endStr);
 
         Single<List<EmployeeWorkSchedule>> schedulesSingle = scheduleRepository.getEmployeeWorkSchedules()
                 .onErrorReturnItem(new ArrayList<>());
@@ -213,6 +203,44 @@ public class ManagerAttendanceHistoryViewModel extends ViewModel {
                     updateStats();
                 })
         );
+    }
+
+    private Single<AttendanceRecordPageResponse> fetchManagerAttendancesAllPages(String startStr, String endStr) {
+        final int pageSize = 100;
+        final int maxPages = 10;
+        return attendanceRepository.getManagerAttendanceRecords(null, startStr, endStr, null, 1, pageSize)
+                .flatMap(firstPage -> {
+                    if (firstPage == null || firstPage.getTotalPages() <= 1) {
+                        return Single.just(firstPage != null ? firstPage : new AttendanceRecordPageResponse());
+                    }
+                    int lastPage = Math.min(firstPage.getTotalPages(), maxPages);
+                    List<Single<AttendanceRecordPageResponse>> remaining = new ArrayList<>();
+                    for (int p = 2; p <= lastPage; p++) {
+                        remaining.add(attendanceRepository
+                                .getManagerAttendanceRecords(null, startStr, endStr, null, p, pageSize)
+                                .onErrorReturnItem(new AttendanceRecordPageResponse()));
+                    }
+                    return Single.zip(remaining, pages -> {
+                        List<AttendanceRecordItemResponse> merged = new ArrayList<>();
+                        if (firstPage.getData() != null) {
+                            merged.addAll(firstPage.getData());
+                        }
+                        for (Object obj : pages) {
+                            AttendanceRecordPageResponse pageResp = (AttendanceRecordPageResponse) obj;
+                            if (pageResp != null && pageResp.getData() != null) {
+                                merged.addAll(pageResp.getData());
+                            }
+                        }
+                        AttendanceRecordPageResponse combined = new AttendanceRecordPageResponse();
+                        combined.setData(merged);
+                        combined.setTotalItems(firstPage.getTotalItems());
+                        combined.setTotalPages(firstPage.getTotalPages());
+                        combined.setCurrentPage(1);
+                        combined.setSize(pageSize);
+                        return combined;
+                    });
+                })
+                .onErrorReturnItem(new AttendanceRecordPageResponse());
     }
 
     private List<ManagerAttendanceHistoryItem> processRecords(
@@ -439,7 +467,8 @@ public class ManagerAttendanceHistoryViewModel extends ViewModel {
         }
     }
 
-    private LocalTime parseTime(Object timeObj) {
+    @VisibleForTesting
+    static LocalTime parseTime(Object timeObj) {
         if (timeObj == null) return null;
         String timeStr = timeObj.toString().trim();
         if (timeStr.isEmpty()) return null;
@@ -451,7 +480,13 @@ public class ManagerAttendanceHistoryViewModel extends ViewModel {
                         .toLocalTime();
             }
             if (timeStr.contains("T")) {
-                return LocalDateTime.parse(timeStr).toLocalTime();
+                try {
+                    return LocalDateTime.parse(timeStr).toLocalTime();
+                } catch (Exception ignored) {
+                    return java.time.OffsetDateTime.parse(timeStr)
+                            .atZoneSameInstant(java.time.ZoneId.systemDefault())
+                            .toLocalTime();
+                }
             }
             if (timeStr.length() >= 5) {
                 return LocalTime.parse(timeStr.substring(0, 5));

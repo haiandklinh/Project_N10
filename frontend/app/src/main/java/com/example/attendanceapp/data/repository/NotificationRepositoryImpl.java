@@ -307,7 +307,8 @@ public class NotificationRepositoryImpl implements NotificationRepository {
                                                                             } else if (approvalResponse && upperType.contains("ADJUSTMENT")) {
                                                                                 title = "Kết quả điều chỉnh chấm công";
                                                                                 msg = extractContentMessage(item.getContent(), "Quản lý đã phản hồi yêu cầu điều chỉnh chấm công.");
-                                                                            } else if ("JOIN_COMPANY_REQUEST_RESPONSE".equalsIgnoreCase(typeStr)) {
+                                                                            } else if ("JOIN_COMPANY_RESPONSE".equalsIgnoreCase(typeStr)
+                                                                                    || "JOIN_COMPANY_REQUEST_RESPONSE".equalsIgnoreCase(typeStr)) {
                                                                                 title = "Kết quả yêu cầu gia nhập";
                                                                                 msg = extractContentMessage(item.getContent(), "Quản lý đã phản hồi yêu cầu gia nhập công ty của bạn.");
                                                                             } else if ("PAYROLL".equalsIgnoreCase(typeStr)) {
@@ -380,7 +381,8 @@ public class NotificationRepositoryImpl implements NotificationRepository {
 
     private String extractContentMessage(Map<String, Object> content, String defaultMessage) {
         if (content != null) {
-            Object val = content.containsKey("message") ? content.get("message") : content.get("Message");
+            Object val = content.containsKey("message") ? content.get("message")
+                    : (content.containsKey("Message") ? content.get("Message") : content.get("message "));
             if (val != null && !val.toString().trim().isEmpty()) {
                 return val.toString().trim();
             }

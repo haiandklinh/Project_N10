@@ -9,6 +9,7 @@ import com.example.attendanceapp.data.dto.request.manager.CalculatePayrollReques
 import com.example.attendanceapp.data.dto.request.manager.CreateBonusRequest;
 import com.example.attendanceapp.data.dto.request.manager.CreateDeductionRequest;
 import com.example.attendanceapp.data.dto.request.manager.CreateManagerProfileRequest;
+import com.example.attendanceapp.data.dto.request.manager.HandleAttendanceAdjustmentRequest;
 import com.example.attendanceapp.data.dto.request.manager.HandleJoinRequest;
 import com.example.attendanceapp.data.dto.request.manager.HandleLeaveRequest;
 import com.example.attendanceapp.data.dto.request.manager.HandleShiftChangeRequest;
@@ -89,13 +90,15 @@ public class ManagerRepositoryImpl implements ManagerRepository {
 
     @Override
     public Single<UserAccount> createProfile(CreateManagerProfileRequest request) {
-        String avatar = request.getAvatar();
-        if (avatar != null && !avatar.isEmpty() && context != null) {
-            String cloudUrl = CloudImageUploader.uploadAvatarSync(context, avatar);
-            String finalAvatar = (cloudUrl != null) ? cloudUrl : "";
-            request.setAvatar(finalAvatar);
-        }
-        return api.createManagerProfile(request)
+        return Single.defer(() -> {
+                    String avatar = request.getAvatar();
+                    if (avatar != null && !avatar.isEmpty() && context != null) {
+                        String cloudUrl = CloudImageUploader.uploadAvatarSync(context, avatar);
+                        String finalAvatar = (cloudUrl != null) ? cloudUrl : "";
+                        request.setAvatar(finalAvatar);
+                    }
+                    return api.createManagerProfile(request);
+                })
                 .subscribeOn(Schedulers.io())
                 .map(response -> {
                     if (response.getFullName() == null || response.getFullName().isEmpty()) {
@@ -122,13 +125,15 @@ public class ManagerRepositoryImpl implements ManagerRepository {
 
     @Override
     public Single<UserAccount> updateProfile(UpdateManagerProfileRequest request) {
-        String avatar = request.getAvatar();
-        if (!isPlaceholderAvatar(avatar) && context != null) {
-            String cloudUrl = CloudImageUploader.uploadAvatarSync(context, avatar);
-            String finalAvatar = (cloudUrl != null) ? cloudUrl : "";
-            request.setAvatar(finalAvatar);
-        }
-        return api.updateManagerProfile(request)
+        return Single.defer(() -> {
+                    String avatar = request.getAvatar();
+                    if (!isPlaceholderAvatar(avatar) && context != null) {
+                        String cloudUrl = CloudImageUploader.uploadAvatarSync(context, avatar);
+                        String finalAvatar = (cloudUrl != null) ? cloudUrl : "";
+                        request.setAvatar(finalAvatar);
+                    }
+                    return api.updateManagerProfile(request);
+                })
                 .subscribeOn(Schedulers.io())
                 .map(response -> {
                     if (response.getFullName() == null || response.getFullName().isEmpty()) {
@@ -260,6 +265,19 @@ public class ManagerRepositoryImpl implements ManagerRepository {
                     }
                     return Completable.error(throwable);
                 });
+    }
+
+    @Override
+    public Completable handleAttendanceAdjustment(HandleAttendanceAdjustmentRequest request) {
+        return api.handleAttendanceAdjustment(request)
+                .subscribeOn(Schedulers.io())
+                .doOnSuccess(ignored -> {
+                    boolean approved = request != null && request.isStatus();
+                    String reason = request != null && request.getReason() != null ? request.getReason() : "";
+                    webSocketManager.notifyApprovalResult("Điều chỉnh chấm công", approved, reason);
+                })
+                .ignoreElement()
+                .compose(ApiErrorMapper.forCompletable("Xử lý yêu cầu điều chỉnh chấm công thất bại"));
     }
 
     @Override

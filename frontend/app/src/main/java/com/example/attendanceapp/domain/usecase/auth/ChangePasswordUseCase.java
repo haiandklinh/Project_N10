@@ -1,9 +1,9 @@
 package com.example.attendanceapp.domain.usecase.auth;
 
+import com.example.attendanceapp.data.dto.request.auth.ChangePasswordRequest;
 import com.example.attendanceapp.data.dto.request.auth.LoginRequest;
-import com.example.attendanceapp.data.dto.request.auth.ResetPasswordRequest;
-import com.example.attendanceapp.data.dto.response.auth.MessageResponse;
 import com.example.attendanceapp.data.local.TokenManager;
+import com.example.attendanceapp.data.remote.ApiErrorMapper;
 import com.example.attendanceapp.data.remote.AuthApi;
 import com.example.attendanceapp.domain.exception.AppException;
 import com.example.attendanceapp.domain.repository.SessionRepository;
@@ -41,42 +41,43 @@ public class ChangePasswordUseCase {
             return Completable.error(new IllegalArgumentException("Mật khẩu mới không được trùng với mật khẩu hiện tại"));
         }
 
-        // 1. Lấy số điện thoại tài khoản đang đăng nhập
-        return getLoggedInPhoneNumber()
-                .flatMapCompletable(phoneNumber ->
-                        // 2. Kiểm tra mật khẩu hiện tại bằng cách gọi API login
-                        authApi.login(new LoginRequest(phoneNumber, currentPassword))
-                                .onErrorResumeNext(throwable -> {
-                                    if (throwable instanceof retrofit2.HttpException) {
-                                        int code = ((retrofit2.HttpException) throwable).code();
-                                        if (code == 401 || code == 400) {
-                                            return Single.error(new AppException("Mật khẩu hiện tại không chính xác", 401, "INVALID_CURRENT_PASSWORD"));
-                                        }
-                                    }
-                                    return Single.error(throwable);
-                                })
-                                // 3. Cập nhật mật khẩu mới lên máy chủ
-                                .flatMap(authResponse -> authApi.resetPassword(new ResetPasswordRequest(phoneNumber, newPassword)))
-                                .flatMapCompletable(messageResponse -> {
-                                    if (messageResponse != null && "Reset Success".equalsIgnoreCase(messageResponse.getMessage())) {
-                                        // 4. Lấy lại token mới cho phiên làm việc hiện tại (do server đã revoke token cũ)
-                                        return authApi.login(new LoginRequest(phoneNumber, newPassword))
-                                                .doOnSuccess(newAuth -> {
-                                                    tokenManager.saveTokens(newAuth.getAccessToken(), newAuth.getRefreshToken());
-                                                })
-                                                .ignoreElement()
-                                                .onErrorComplete();
-                                    } else {
-                                        String msg = (messageResponse != null && messageResponse.getMessage() != null)
-                                                ? messageResponse.getMessage()
-                                                : "Đổi mật khẩu thất bại";
-                                        return Completable.error(new AppException(msg, 400, "CHANGE_PASSWORD_FAILED"));
+        // 1. Gọi thẳng endpoint PATCH /auth/change-password (JWT tự gắn bởi AuthInterceptor)
+        return authApi.changePassword(new ChangePasswordRequest(currentPassword, newPassword))
+                .onErrorResumeNext(throwable -> {
+                    if (throwable instanceof retrofit2.HttpException) {
+                        retrofit2.HttpException httpEx = (retrofit2.HttpException) throwable;
+                        int code = httpEx.code();
+                        String errBody = "";
+                        try {
+                            if (httpEx.response() != null && httpEx.response().errorBody() != null) {
+                                errBody = httpEx.response().errorBody().string();
+                            }
+                        } catch (Exception ignored) { }
+                        if (code == 400 && errBody.toLowerCase().contains("incorrect")) {
+                            return Single.error(new AppException("Mật khẩu hiện tại không chính xác", 400, "INVALID_CURRENT_PASSWORD"));
+                        }
+                    }
+                    return Single.error(throwable);
+                })
+                .flatMapCompletable(ignored ->
+                        // 2. Lấy token mới cho phiên hiện tại vì backend đã thu hồi refresh token cũ sau khi đổi mật khẩu
+                        getLoggedInPhoneNumber()
+                                .flatMap(phoneNumber -> authApi.login(new LoginRequest(phoneNumber, newPassword)))
+                                .doOnSuccess(newAuth -> {
+                                    if (tokenManager != null && newAuth != null) {
+                                        tokenManager.saveTokens(newAuth.getAccessToken(), newAuth.getRefreshToken());
                                     }
                                 })
-                );
+                                .ignoreElement()
+                                .onErrorComplete()
+                )
+                .compose(ApiErrorMapper.forCompletable("Đổi mật khẩu thất bại"));
     }
 
     private Single<String> getLoggedInPhoneNumber() {
+        if (sessionRepository == null) {
+            return Single.error(new AppException("Không tìm thấy phiên người dùng", 404, "USER_NOT_FOUND"));
+        }
         return sessionRepository.getCurrentUser()
                 .map(user -> user.getPhoneNumber() != null ? user.getPhoneNumber().trim() : "")
                 .filter(phone -> !phone.isEmpty())

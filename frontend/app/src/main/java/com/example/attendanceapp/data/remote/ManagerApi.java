@@ -4,6 +4,7 @@ import com.example.attendanceapp.data.dto.request.manager.CalculatePayrollReques
 import com.example.attendanceapp.data.dto.request.manager.CreateBonusRequest;
 import com.example.attendanceapp.data.dto.request.manager.CreateDeductionRequest;
 import com.example.attendanceapp.data.dto.request.manager.CreateManagerProfileRequest;
+import com.example.attendanceapp.data.dto.request.manager.HandleAttendanceAdjustmentRequest;
 import com.example.attendanceapp.data.dto.request.manager.HandleJoinRequest;
 import com.example.attendanceapp.data.dto.request.manager.HandleLeaveRequest;
 import com.example.attendanceapp.data.dto.request.manager.HandleShiftChangeRequest;
@@ -69,6 +70,12 @@ public interface ManagerApi {
     @PATCH("managers/join-requests")
     Single<ResponseBody> handleJoinRequest(
             @Body HandleJoinRequest request
+    );
+
+    // 8b. PATCH /managers/attendance-adjustment-requests - Handle Attendance Adjustment Request
+    @PATCH("managers/attendance-adjustment-requests")
+    Single<ResponseBody> handleAttendanceAdjustment(
+            @Body HandleAttendanceAdjustmentRequest request
     );
 
     // 9. GET /managers/me/staffs - Get Staffs in Company

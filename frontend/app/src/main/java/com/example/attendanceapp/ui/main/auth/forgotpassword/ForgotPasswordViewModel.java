@@ -34,6 +34,7 @@ public class ForgotPasswordViewModel extends ViewModel {
 
     private String currentAccount = "";
     private String verifiedPhoneNumber = "";
+    private String verifiedResetToken = "";
 
     @Inject
     public ForgotPasswordViewModel(ForgotPasswordUseCase forgotPasswordUseCase, @ApplicationContext Context context) {
@@ -56,6 +57,8 @@ public class ForgotPasswordViewModel extends ViewModel {
         }
 
         currentAccount = account.trim();
+        verifiedPhoneNumber = "";
+        verifiedResetToken = "";
         isLoading.setValue(true);
 
         disposables.add(forgotPasswordUseCase.checkPhoneExists(currentAccount)
@@ -122,13 +125,15 @@ public class ForgotPasswordViewModel extends ViewModel {
                 .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(
-                        result -> {
+                        resetToken -> {
                             isLoading.setValue(false);
                             verifiedPhoneNumber = currentAccount;
+                            verifiedResetToken = resetToken != null ? resetToken.trim() : "";
                             forgotPasswordState.setValue(new ForgotPasswordState.OtpVerified());
                         },
                         throwable -> {
                             isLoading.setValue(false);
+                            verifiedResetToken = "";
                             forgotPasswordState.setValue(new ForgotPasswordState.Error(throwable.getMessage()));
                         }
                 ));
@@ -150,20 +155,22 @@ public class ForgotPasswordViewModel extends ViewModel {
             return;
         }
 
-        if (verifiedPhoneNumber == null || verifiedPhoneNumber.isEmpty()) {
+        if (verifiedPhoneNumber == null || verifiedPhoneNumber.isEmpty()
+                || verifiedResetToken == null || verifiedResetToken.isEmpty()) {
             forgotPasswordState.setValue(new ForgotPasswordState.Error("Phiên xác thực đã hết hạn. Vui lòng gửi lại OTP"));
             return;
         }
 
         isLoading.setValue(true);
 
-        disposables.add(forgotPasswordUseCase.resetPassword(verifiedPhoneNumber, newPassword)
+        disposables.add(forgotPasswordUseCase.resetPassword(verifiedPhoneNumber, newPassword, verifiedResetToken)
                 .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(
                         () -> {
                             isLoading.setValue(false);
                             verifiedPhoneNumber = ""; // Clear sau khi dùng
+                            verifiedResetToken = "";
                             forgotPasswordState.setValue(new ForgotPasswordState.Success());
                         },
                         throwable -> {

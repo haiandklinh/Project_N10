@@ -90,38 +90,41 @@ public class StaffRepositoryImpl implements StaffRepository {
 
     @Override
     public Single<UserAccount> createProfile(CreateStaffProfileRequest request) {
-        String avatar = request.getAvatar();
-        if (avatar != null && !avatar.isEmpty() && context != null) {
-            String cloudUrl = CloudImageUploader.uploadAvatarSync(context, avatar);
-            String finalAvatar = (cloudUrl != null) ? cloudUrl : "";
-            request = new CreateStaffProfileRequest(
-                    request.getFullName(),
-                    request.getDate(),
-                    request.getGender(),
-                    finalAvatar
-            );
-        }
-        final CreateStaffProfileRequest finalRequest = request;
-        return api.createStaffProfile(finalRequest)
-                .subscribeOn(Schedulers.io())
-                .map(response -> {
-                    if (response.getFullName() == null || response.getFullName().isEmpty()) {
-                        response.setFullName(finalRequest.getFullName());
+        return Single.defer(() -> {
+                    CreateStaffProfileRequest finalRequest = request;
+                    String avatar = request.getAvatar();
+                    if (avatar != null && !avatar.isEmpty() && context != null) {
+                        String cloudUrl = CloudImageUploader.uploadAvatarSync(context, avatar);
+                        String finalAvatar = (cloudUrl != null) ? cloudUrl : "";
+                        finalRequest = new CreateStaffProfileRequest(
+                                request.getFullName(),
+                                request.getDate(),
+                                request.getGender(),
+                                finalAvatar
+                        );
                     }
-                    if (response.getBirthDate() == null || response.getBirthDate().isEmpty()) {
-                        response.setBirthDate(finalRequest.getDate());
-                    }
-                    if (response.getGender() == null || response.getGender().isEmpty()) {
-                        response.setGender(finalRequest.getGender());
-                    }
-                    if (isPlaceholderAvatar(response.getAvatar())) {
-                        response.setAvatar(finalRequest.getAvatar());
-                    }
-                    if (!isPlaceholderAvatar(response.getAvatar()) && context != null) {
-                        StaffAvatarCache.saveAvatar(context, response.getFullName(), null, response.getAvatar());
-                    }
-                    return response;
+                    final CreateStaffProfileRequest requestToSend = finalRequest;
+                    return api.createStaffProfile(requestToSend)
+                            .map(response -> {
+                                if (response.getFullName() == null || response.getFullName().isEmpty()) {
+                                    response.setFullName(requestToSend.getFullName());
+                                }
+                                if (response.getBirthDate() == null || response.getBirthDate().isEmpty()) {
+                                    response.setBirthDate(requestToSend.getDate());
+                                }
+                                if (response.getGender() == null || response.getGender().isEmpty()) {
+                                    response.setGender(requestToSend.getGender());
+                                }
+                                if (isPlaceholderAvatar(response.getAvatar())) {
+                                    response.setAvatar(requestToSend.getAvatar());
+                                }
+                                if (!isPlaceholderAvatar(response.getAvatar()) && context != null) {
+                                    StaffAvatarCache.saveAvatar(context, response.getFullName(), null, response.getAvatar());
+                                }
+                                return response;
+                            });
                 })
+                .subscribeOn(Schedulers.io())
                 .flatMap(session::saveStaffProfile)
                 .doOnSuccess(account -> {
                     appState.saveUserRole(UserRole.EMPLOYEE);
@@ -134,13 +137,15 @@ public class StaffRepositoryImpl implements StaffRepository {
 
     @Override
     public Single<UserAccount> updateProfile(UpdateStaffProfileRequest request) {
-        String avatar = request.getAvatar();
-        if (avatar != null && !avatar.isEmpty() && context != null) {
-            String cloudUrl = CloudImageUploader.uploadAvatarSync(context, avatar);
-            String finalAvatar = (cloudUrl != null) ? cloudUrl : "";
-            request.setAvatar(finalAvatar);
-        }
-        return api.updateStaffProfile(request)
+        return Single.defer(() -> {
+                    String avatar = request.getAvatar();
+                    if (avatar != null && !avatar.isEmpty() && context != null) {
+                        String cloudUrl = CloudImageUploader.uploadAvatarSync(context, avatar);
+                        String finalAvatar = (cloudUrl != null) ? cloudUrl : "";
+                        request.setAvatar(finalAvatar);
+                    }
+                    return api.updateStaffProfile(request);
+                })
                 .subscribeOn(Schedulers.io())
                 .map(response -> {
                     if (response.getFullName() == null || response.getFullName().isEmpty()) {
@@ -172,21 +177,23 @@ public class StaffRepositoryImpl implements StaffRepository {
     @Override
     public Single<ManagerInfo> joinWithInvitationCode(String invitationCode, String name, String avatar) {
         String safeName = (name != null && !name.trim().isEmpty()) ? name.trim() : "Nhân viên";
-        String safeAvatar = avatar != null ? avatar : "";
+        String initialAvatar = avatar != null ? avatar : "";
         String code = invitationCode != null ? invitationCode.trim() : "";
 
-        // Chuyển đổi avatar sang Cloud URL ngắn (< 50 ký tự) để Server lưu vào DB và Quản lý xem được ảnh
-        if (context != null && !safeAvatar.isEmpty()) {
-            String cloudUrl = CloudImageUploader.uploadAvatarSync(context, safeAvatar);
-            safeAvatar = (cloudUrl != null) ? cloudUrl : "";
-        }
-        if (!isPlaceholderAvatar(safeAvatar) && context != null) {
-            StaffAvatarCache.saveAvatar(context, safeName, null, safeAvatar);
-        }
+        return Single.defer(() -> {
+                    String safeAvatar = initialAvatar;
+                    // Chuyển đổi avatar sang Cloud URL ngắn (< 50 ký tự) để Server lưu vào DB và Quản lý xem được ảnh
+                    if (context != null && !safeAvatar.isEmpty()) {
+                        String cloudUrl = CloudImageUploader.uploadAvatarSync(context, safeAvatar);
+                        safeAvatar = (cloudUrl != null) ? cloudUrl : "";
+                    }
+                    if (!isPlaceholderAvatar(safeAvatar) && context != null) {
+                        StaffAvatarCache.saveAvatar(context, safeName, null, safeAvatar);
+                    }
 
-        JoinCompanyRequest body = new JoinCompanyRequest(code, safeName, safeAvatar);
-
-        return api.sendJoinRequest(body)
+                    JoinCompanyRequest body = new JoinCompanyRequest(code, safeName, safeAvatar);
+                    return api.sendJoinRequest(body);
+                })
                 .subscribeOn(Schedulers.io())
                 .flatMap(resp -> {
                     JSONObject json = readJson(resp);

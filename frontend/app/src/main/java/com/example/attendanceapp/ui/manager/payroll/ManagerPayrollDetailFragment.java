@@ -23,6 +23,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.example.attendanceapp.R;
 import com.example.attendanceapp.core.utils.AvatarLoader;
 import com.example.attendanceapp.core.utils.ColorUtil;
+import com.example.attendanceapp.core.utils.PayrollCalculator;
 import com.example.attendanceapp.data.dto.request.manager.CalculatePayrollRequest;
 import com.example.attendanceapp.data.dto.request.manager.CreateBonusRequest;
 import com.example.attendanceapp.data.dto.request.manager.CreateDeductionRequest;
@@ -75,7 +76,8 @@ public class ManagerPayrollDetailFragment extends Fragment {
     private int targetMonth = 0;
     private int targetYear = 0;
 
-    private double currentCalculatedBaseSalary = 0;
+    // Đơn giá cho MỘT ca làm việc (base_salary theo đúng quy ước Backend)
+    private double currentShiftRate = 0;
     private int lastShiftsCount = 0;
     private double lastTotalBonus = 0;
     private double lastTotalDeduction = 0;
@@ -198,35 +200,40 @@ public class ManagerPayrollDetailFragment extends Fragment {
             }
         }
 
-        CalculatePayrollResponse latestPayroll = null;
+        CalculatePayrollResponse latestOverall = null;
+        CalculatePayrollResponse latestForMonth = null;
         if (history != null && history.getData() != null && !history.getData().isEmpty()) {
-            latestPayroll = getLatestPayroll(history.getData());
+            latestOverall = getLatestPayroll(history.getData());
+            latestForMonth = getLatestPayrollForMonth(history.getData(), targetYear, targetMonth);
         }
 
-        double baseSalary;
+        boolean hasUnpaidWork = shiftsCount > 0 || totalBonus > 0 || totalDeduction > 0;
+        double shiftRate;
         double finalSalary;
         String status;
 
-        if (latestPayroll != null) {
-            // Lấy trực tiếp dữ liệu lương cơ bản và thực lĩnh đã chốt từ backend
-            baseSalary = latestPayroll.getBaseSalary();
-            finalSalary = latestPayroll.getTotalSalary();
-            status = latestPayroll.getStatus();
-            if (latestPayroll.getNumberOfWorkShifts() > 0) {
-                shiftsCount = latestPayroll.getNumberOfWorkShifts();
-            }
+        if (!hasUnpaidWork && latestForMonth != null) {
+            // Đã chốt toàn bộ công/thưởng/phạt trong tháng -> hiển thị trực tiếp bảng lương từ backend
+            shiftRate = latestForMonth.getBaseSalary();
+            shiftsCount = latestForMonth.getNumberOfWorkShifts();
+            totalBonus = latestForMonth.getTotalBonus();
+            totalDeduction = latestForMonth.getTotalDeduction();
+            finalSalary = latestForMonth.getTotalSalary();
+            status = latestForMonth.getStatus();
         } else {
-            // Chưa có bản ghi chốt lương trên backend
-            if (currentCalculatedBaseSalary > 0) {
-                baseSalary = currentCalculatedBaseSalary;
+            // Đang có ca/thưởng/phạt chưa chốt (hoặc tháng này chưa có bảng lương)
+            if (currentShiftRate > 0) {
+                shiftRate = currentShiftRate;
+            } else if (latestOverall != null && latestOverall.getBaseSalary() > 0) {
+                shiftRate = latestOverall.getBaseSalary();
             } else {
-                baseSalary = getBaseSalaryFromManagerConfig(shiftsCount);
+                shiftRate = getShiftRateFromManagerConfig();
             }
-            finalSalary = Math.max(0, baseSalary + totalBonus - totalDeduction);
-            status = "PENDING";
+            finalSalary = PayrollCalculator.calculateTotalSalary(shiftRate, shiftsCount, totalBonus, totalDeduction);
+            status = (!hasUnpaidWork && latestOverall != null) ? latestOverall.getStatus() : "";
         }
 
-        currentCalculatedBaseSalary = baseSalary;
+        currentShiftRate = shiftRate;
         lastShiftsCount = shiftsCount;
         lastTotalBonus = totalBonus;
         lastTotalDeduction = totalDeduction;
@@ -236,20 +243,20 @@ public class ManagerPayrollDetailFragment extends Fragment {
         binding.rowShifts.tvStatTitle.setText("Số ca làm");
         binding.rowShifts.tvStatValue.setText(shiftsCount + " ca");
 
-        double shiftRate = shiftsCount > 0 ? (baseSalary / shiftsCount) : 0;
-        binding.rowPaidLeave.tvStatTitle.setText("Đơn giá ca (Chạm sửa)");
-        binding.rowPaidLeave.tvStatValue.setText(formatCurrency(shiftRate));
+        binding.rowPaidLeave.tvStatTitle.setText("Đơn giá 1 ca (Chạm sửa)");
+        binding.rowPaidLeave.tvStatValue.setText(shiftRate > 0 ? formatCurrency(shiftRate) + "/ca" : "0đ (Chạm để nhập)");
 
         binding.rowUnpaidLeave.tvStatTitle.setText("Tổng giờ làm");
         binding.rowUnpaidLeave.tvStatValue.setText(String.format(Locale.US, "%.1f giờ", totalHours));
 
-        binding.rowBasicSalary.tvStatTitle.setText("Lương cơ bản (Chạm sửa)");
-        binding.rowBasicSalary.tvStatValue.setText(baseSalary > 0 ? formatCurrency(baseSalary) : "0đ (Chạm để nhập)");
+        double totalBaseShiftPay = PayrollCalculator.calculateBaseShiftPay(shiftRate, shiftsCount);
+        binding.rowBasicSalary.tvStatTitle.setText("Lương theo ca (" + shiftsCount + " ca)");
+        binding.rowBasicSalary.tvStatValue.setText(formatCurrency(totalBaseShiftPay));
 
         // Tổng kết
         binding.tvTotalBonus.setText("+" + formatCurrency(totalBonus));
         binding.tvTotalDeduction.setText("-" + formatCurrency(totalDeduction));
-        binding.tvFinalSalary.setText(formatCurrency(finalSalary));
+        renderFinalSalary(finalSalary);
 
         updateHeaderAndButton(status);
 
@@ -275,21 +282,17 @@ public class ManagerPayrollDetailFragment extends Fragment {
         buildCalendar(summary.getShifts());
     }
 
-    private double getBaseSalaryFromManagerConfig(int shiftsCount) {
+    private double getShiftRateFromManagerConfig() {
         try {
             SharedPreferences prefs = requireContext().getSharedPreferences("SALARY_CONFIG_PREFS", Context.MODE_PRIVATE);
-            String morningRateStr = prefs.getString("rate_morning", null);
-            if (morningRateStr != null && !morningRateStr.trim().isEmpty()) {
-                double morningRate = Double.parseDouble(morningRateStr.replaceAll("[.,]", ""));
-                if (morningRate > 0) {
-                    return shiftsCount > 0 ? (shiftsCount * morningRate) : morningRate;
-                }
-            }
-            String fulltimeRateStr = prefs.getString("rate_fulltime", null);
-            if (fulltimeRateStr != null && !fulltimeRateStr.trim().isEmpty()) {
-                double fulltimeRate = Double.parseDouble(fulltimeRateStr.replaceAll("[.,]", ""));
-                if (fulltimeRate > 0) {
-                    return fulltimeRate;
+            String[] keys = {"rate_parttime", "rate_morning", "rate_fulltime"};
+            for (String key : keys) {
+                String valStr = prefs.getString(key, null);
+                if (valStr != null && !valStr.trim().isEmpty()) {
+                    double rate = Double.parseDouble(valStr.replaceAll("[.,]", ""));
+                    if (rate > 0) {
+                        return rate;
+                    }
                 }
             }
         } catch (Exception ignored) {}
@@ -304,6 +307,23 @@ public class ManagerPayrollDetailFragment extends Fragment {
                 if (item.getTimeCreate().compareTo(latest.getTimeCreate()) > 0) {
                     latest = item;
                 }
+            }
+        }
+        return latest;
+    }
+
+    private CalculatePayrollResponse getLatestPayrollForMonth(
+            List<CalculatePayrollResponse> payrolls, int year, int month
+    ) {
+        if (payrolls == null || payrolls.isEmpty()) return null;
+        String prefix = String.format(Locale.US, "%04d-%02d", year, month);
+        CalculatePayrollResponse latest = null;
+        for (CalculatePayrollResponse item : payrolls) {
+            if (item == null || item.getTimeCreate() == null || !item.getTimeCreate().startsWith(prefix)) {
+                continue;
+            }
+            if (latest == null || (latest.getTimeCreate() != null && item.getTimeCreate().compareTo(latest.getTimeCreate()) > 0)) {
+                latest = item;
             }
         }
         return latest;
@@ -332,15 +352,19 @@ public class ManagerPayrollDetailFragment extends Fragment {
 
     private void bindBackendCalculatedPayroll(CalculatePayrollResponse res) {
         if (res == null || binding == null) return;
-        currentCalculatedBaseSalary = res.getBaseSalary();
-        if (res.getNumberOfWorkShifts() > 0) {
-            lastShiftsCount = res.getNumberOfWorkShifts();
-            binding.rowShifts.tvStatValue.setText(lastShiftsCount + " ca");
-        }
-        binding.rowBasicSalary.tvStatValue.setText(formatCurrency(res.getBaseSalary()));
-        double shiftRate = lastShiftsCount > 0 ? (res.getBaseSalary() / lastShiftsCount) : 0;
-        binding.rowPaidLeave.tvStatValue.setText(formatCurrency(shiftRate));
-        binding.tvFinalSalary.setText(formatCurrency(res.getTotalSalary()));
+        currentShiftRate = res.getBaseSalary();
+        lastShiftsCount = res.getNumberOfWorkShifts();
+        lastTotalBonus = res.getTotalBonus();
+        lastTotalDeduction = res.getTotalDeduction();
+
+        binding.rowShifts.tvStatValue.setText(lastShiftsCount + " ca");
+        binding.rowPaidLeave.tvStatValue.setText(formatCurrency(currentShiftRate) + "/ca");
+        double totalBaseShiftPay = PayrollCalculator.calculateBaseShiftPay(currentShiftRate, lastShiftsCount);
+        binding.rowBasicSalary.tvStatTitle.setText("Lương theo ca (" + lastShiftsCount + " ca)");
+        binding.rowBasicSalary.tvStatValue.setText(formatCurrency(totalBaseShiftPay));
+        binding.tvTotalBonus.setText("+" + formatCurrency(lastTotalBonus));
+        binding.tvTotalDeduction.setText("-" + formatCurrency(lastTotalDeduction));
+        renderFinalSalary(res.getTotalSalary());
 
         currentPayrollStatus = res.getStatus();
         updateHeaderAndButton(res.getStatus());
@@ -348,13 +372,23 @@ public class ManagerPayrollDetailFragment extends Fragment {
 
     private void updateCalculatedDisplay() {
         if (binding == null) return;
-        binding.rowBasicSalary.tvStatValue.setText(currentCalculatedBaseSalary > 0
-                ? formatCurrency(currentCalculatedBaseSalary)
+        binding.rowPaidLeave.tvStatValue.setText(currentShiftRate > 0
+                ? formatCurrency(currentShiftRate) + "/ca"
                 : "0đ (Chạm để nhập)");
-        double shiftRate = lastShiftsCount > 0 ? (currentCalculatedBaseSalary / lastShiftsCount) : 0;
-        binding.rowPaidLeave.tvStatValue.setText(formatCurrency(shiftRate));
-        double finalSalary = Math.max(0, currentCalculatedBaseSalary + lastTotalBonus - lastTotalDeduction);
+        double totalBaseShiftPay = PayrollCalculator.calculateBaseShiftPay(currentShiftRate, lastShiftsCount);
+        binding.rowBasicSalary.tvStatTitle.setText("Lương theo ca (" + lastShiftsCount + " ca)");
+        binding.rowBasicSalary.tvStatValue.setText(formatCurrency(totalBaseShiftPay));
+        long finalSalary = PayrollCalculator.calculateTotalSalary(
+                currentShiftRate, lastShiftsCount, lastTotalBonus, lastTotalDeduction
+        );
+        renderFinalSalary(finalSalary);
+    }
+
+    private void renderFinalSalary(double finalSalary) {
+        if (binding == null) return;
         binding.tvFinalSalary.setText(formatCurrency(finalSalary));
+        int colorAttr = finalSalary < 0 ? R.attr.colorAttendanceAbsent : R.attr.colorPrimary;
+        binding.tvFinalSalary.setTextColor(ColorUtil.getThemeColor(requireContext(), colorAttr));
     }
 
     private void buildCalendar(List<StaffPayrollSummaryResponse.ShiftItem> shifts) {
@@ -520,7 +554,7 @@ public class ManagerPayrollDetailFragment extends Fragment {
     private void setupListeners() {
         binding.btnAddAdjustment.setOnClickListener(v -> showAddAdjustmentDialog());
 
-        binding.rowBasicSalary.getRoot().setOnClickListener(v -> showEditBaseSalaryDialog());
+        binding.rowBasicSalary.getRoot().setOnClickListener(v -> showEditShiftRateDialog());
         binding.rowPaidLeave.getRoot().setOnClickListener(v -> showEditShiftRateDialog());
 
         binding.btnSharePayroll.setOnClickListener(v -> sharePayrollSummary());
@@ -528,20 +562,35 @@ public class ManagerPayrollDetailFragment extends Fragment {
         binding.btnConfirmSalary.setOnClickListener(v -> {
             if (staffId == null || staffId.isEmpty()) return;
 
-            if (currentCalculatedBaseSalary <= 0) {
-                showEditBaseSalaryDialog();
-                Toast.makeText(getContext(), "Vui lòng nhập mức lương cơ bản trước khi chốt lương", Toast.LENGTH_SHORT).show();
+            if (currentShiftRate <= 0) {
+                showEditShiftRateDialog();
+                Toast.makeText(getContext(), "Vui lòng nhập đơn giá 1 ca (> 0) trước khi chốt lương", Toast.LENGTH_SHORT).show();
+                return;
+            }
+
+            long estimatedTotal = PayrollCalculator.calculateTotalSalary(
+                    currentShiftRate, lastShiftsCount, lastTotalBonus, lastTotalDeduction
+            );
+            if (estimatedTotal < 0) {
+                Toast.makeText(
+                        getContext(),
+                        "Tổng thực nhận đang âm (" + formatCurrency(estimatedTotal)
+                                + "). Hệ thống không cho phép chốt bảng lương âm.",
+                        Toast.LENGTH_LONG
+                ).show();
                 return;
             }
 
             new MaterialAlertDialogBuilder(requireContext())
                     .setTitle("Xác nhận tính lương")
-                    .setMessage("Bạn có chắc chắn muốn tính và chốt bảng lương cho nhân viên "
-                            + (staffName.isEmpty() ? "" : staffName + " ")
-                            + "với lương cơ bản " + formatCurrency(currentCalculatedBaseSalary) + " trên hệ thống?")
+                    .setMessage("Bạn có chắc chắn muốn chốt bảng lương cho "
+                            + (staffName.isEmpty() ? "nhân viên này" : staffName)
+                            + " với đơn giá " + formatCurrency(currentShiftRate) + "/ca ("
+                            + lastShiftsCount + " ca), tổng thực nhận dự kiến "
+                            + formatCurrency(estimatedTotal) + "?")
                     .setPositiveButton("Xác nhận", (dialog, which) -> {
                         binding.btnConfirmSalary.setEnabled(false);
-                        CalculatePayrollRequest request = new CalculatePayrollRequest(staffId, currentCalculatedBaseSalary);
+                        CalculatePayrollRequest request = new CalculatePayrollRequest(staffId, currentShiftRate);
                         disposables.add(
                                 managerRepository.calculatePayroll(request)
                                         .subscribeOn(Schedulers.io())
@@ -556,7 +605,7 @@ public class ManagerPayrollDetailFragment extends Fragment {
                                                 err -> {
                                                     if (binding == null) return;
                                                     binding.btnConfirmSalary.setEnabled(true);
-                                                    Toast.makeText(getContext(), "Lỗi khi chốt lương: " + err.getMessage(), Toast.LENGTH_SHORT).show();
+                                                    Toast.makeText(getContext(), "Lỗi khi chốt lương: " + err.getMessage(), Toast.LENGTH_LONG).show();
                                                 }
                                         )
                         );
@@ -569,13 +618,15 @@ public class ManagerPayrollDetailFragment extends Fragment {
     private void sharePayrollSummary() {
         String name = staffName.isEmpty() ? "Nhân viên" : staffName;
         String monthStr = targetMonth > 0 ? ("Tháng " + String.format(Locale.getDefault(), "%02d/%d", targetMonth, targetYear)) : "Kỳ lương hiện tại";
+        double totalBaseShiftPay = PayrollCalculator.calculateBaseShiftPay(currentShiftRate, lastShiftsCount);
         String shareContent = "📋 PHIẾU TÍNH LƯƠNG NHÂN VIÊN\n"
                 + "• Họ và tên: " + name + "\n"
                 + "• Vị trí: " + (staffPosition.isEmpty() ? "Nhân sự" : staffPosition) + "\n"
                 + "• Kỳ lương: " + monthStr + "\n"
                 + "-----------------------------\n"
-                + "• Lương cơ bản: " + formatCurrency(currentCalculatedBaseSalary) + "\n"
+                + "• Đơn giá 1 ca: " + formatCurrency(currentShiftRate) + "/ca\n"
                 + "• Số ca làm: " + lastShiftsCount + " ca\n"
+                + "• Lương theo ca: " + formatCurrency(totalBaseShiftPay) + "\n"
                 + "• Tiền thưởng: +" + formatCurrency(lastTotalBonus) + "\n"
                 + "• Khấu trừ/phạt: -" + formatCurrency(lastTotalDeduction) + "\n"
                 + "-----------------------------\n"
@@ -589,53 +640,6 @@ public class ManagerPayrollDetailFragment extends Fragment {
         startActivity(android.content.Intent.createChooser(sendIntent, "Chia sẻ bảng lương qua"));
     }
 
-    private void showEditBaseSalaryDialog() {
-        FrameLayout container = new FrameLayout(requireContext());
-        int paddingHorizontal = getResources().getDimensionPixelSize(R.dimen.spacing_l);
-        int paddingTop = getResources().getDimensionPixelSize(R.dimen.spacing_m);
-        container.setPadding(paddingHorizontal, paddingTop, paddingHorizontal, 0);
-
-        TextInputLayout inputLayout = new TextInputLayout(requireContext());
-        inputLayout.setHint("Lương cơ bản (VNĐ)");
-
-        TextInputEditText editText = new TextInputEditText(inputLayout.getContext());
-        editText.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        if (currentCalculatedBaseSalary > 0) {
-            editText.setText(String.valueOf((long) currentCalculatedBaseSalary));
-            if (editText.getText() != null) {
-                editText.setSelection(editText.getText().length());
-            }
-        }
-        inputLayout.addView(editText);
-        container.addView(inputLayout);
-
-        new MaterialAlertDialogBuilder(requireContext())
-                .setTitle("Thiết lập lương cơ bản")
-                .setMessage("Nhập mức lương cơ bản của nhân viên để hệ thống tính toán chi tiết:")
-                .setView(container)
-                .setPositiveButton("Áp dụng", (dialog, which) -> {
-                    String input = editText.getText() != null ? editText.getText().toString().trim().replaceAll("[.,]", "") : "";
-                    if (input.isEmpty()) {
-                        Toast.makeText(getContext(), "Vui lòng nhập số tiền hợp lệ", Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                    try {
-                        double enteredSalary = Double.parseDouble(input);
-                        if (enteredSalary < 0) {
-                            Toast.makeText(getContext(), "Số tiền không được âm", Toast.LENGTH_SHORT).show();
-                            return;
-                        }
-                        currentCalculatedBaseSalary = enteredSalary;
-                        updateCalculatedDisplay();
-                        Toast.makeText(getContext(), "Đã cập nhật lương cơ bản. Nhấn 'Xác nhận & Lưu' để đồng bộ lên máy chủ.", Toast.LENGTH_SHORT).show();
-                    } catch (NumberFormatException e) {
-                        Toast.makeText(getContext(), "Số tiền không hợp lệ", Toast.LENGTH_SHORT).show();
-                    }
-                })
-                .setNegativeButton("Hủy", null)
-                .show();
-    }
-
     private void showEditShiftRateDialog() {
         FrameLayout container = new FrameLayout(requireContext());
         int paddingHorizontal = getResources().getDimensionPixelSize(R.dimen.spacing_l);
@@ -643,13 +647,12 @@ public class ManagerPayrollDetailFragment extends Fragment {
         container.setPadding(paddingHorizontal, paddingTop, paddingHorizontal, 0);
 
         TextInputLayout inputLayout = new TextInputLayout(requireContext());
-        inputLayout.setHint("Đơn giá ca (VNĐ/ca)");
+        inputLayout.setHint("Đơn giá 1 ca (VNĐ/ca)");
 
         TextInputEditText editText = new TextInputEditText(inputLayout.getContext());
         editText.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        double currentRate = lastShiftsCount > 0 ? (currentCalculatedBaseSalary / lastShiftsCount) : 0;
-        if (currentRate > 0) {
-            editText.setText(String.valueOf((long) currentRate));
+        if (currentShiftRate > 0) {
+            editText.setText(String.valueOf((long) currentShiftRate));
             if (editText.getText() != null) {
                 editText.setSelection(editText.getText().length());
             }
@@ -659,7 +662,7 @@ public class ManagerPayrollDetailFragment extends Fragment {
 
         new MaterialAlertDialogBuilder(requireContext())
                 .setTitle("Thiết lập đơn giá theo ca")
-                .setMessage("Nhập đơn giá cho mỗi ca làm việc (Số ca hiện tại: " + lastShiftsCount + " ca):")
+                .setMessage("Nhập đơn giá cho MỘT ca làm việc (Tổng lương = Đơn giá × " + lastShiftsCount + " ca + Thưởng - Phạt):")
                 .setView(container)
                 .setPositiveButton("Áp dụng", (dialog, which) -> {
                     String input = editText.getText() != null ? editText.getText().toString().trim().replaceAll("[.,]", "") : "";
@@ -669,13 +672,13 @@ public class ManagerPayrollDetailFragment extends Fragment {
                     }
                     try {
                         double enteredRate = Double.parseDouble(input);
-                        if (enteredRate < 0) {
-                            Toast.makeText(getContext(), "Đơn giá không được âm", Toast.LENGTH_SHORT).show();
+                        if (enteredRate <= 0) {
+                            Toast.makeText(getContext(), "Đơn giá ca phải lớn hơn 0", Toast.LENGTH_SHORT).show();
                             return;
                         }
-                        currentCalculatedBaseSalary = lastShiftsCount > 0 ? (enteredRate * lastShiftsCount) : enteredRate;
+                        currentShiftRate = enteredRate;
                         updateCalculatedDisplay();
-                        Toast.makeText(getContext(), "Đã tính lại lương theo đơn giá ca. Nhấn 'Xác nhận & Lưu' để chốt lương.", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(getContext(), "Đã cập nhật đơn giá " + formatCurrency(enteredRate) + "/ca. Nhấn 'Xác nhận & Lưu' để chốt lương.", Toast.LENGTH_SHORT).show();
                     } catch (NumberFormatException e) {
                         Toast.makeText(getContext(), "Số tiền không hợp lệ", Toast.LENGTH_SHORT).show();
                     }

@@ -249,10 +249,16 @@ public class ForgotPasswordFragment extends Fragment {
                 showStep(2);
                 binding.layoutStep2.tilPassword.setError(errorMsg);
             }
+        } else if (isPhoneVerified && (errorMsg.contains("OTP") || errorMsg.contains("xác thực") || errorMsg.contains("token"))) {
+            resetPhoneVerification();
+            showStep(1);
+            Toast.makeText(requireContext(), errorMsg, Toast.LENGTH_LONG).show();
         } else {
-            // Các lỗi khác (như sai OTP): Giữ nguyên step hiện tại, không tự nhảy layout
+            // Các lỗi khác (như sai OTP ở Step 1): Giữ nguyên step hiện tại, không tự nhảy layout
             if (!isPhoneVerified) {
                 showStep(1);
+            } else {
+                Toast.makeText(requireContext(), errorMsg, Toast.LENGTH_LONG).show();
             }
         }
     }

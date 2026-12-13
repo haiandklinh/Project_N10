@@ -15,6 +15,7 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
 import com.example.attendanceapp.core.notification.WebSocketNotificationManager;
+import com.example.attendanceapp.data.dto.request.manager.HandleAttendanceAdjustmentRequest;
 import com.example.attendanceapp.data.dto.request.manager.HandleLeaveRequest;
 import com.example.attendanceapp.data.dto.request.manager.HandleShiftChangeRequest;
 import com.example.attendanceapp.data.dto.response.BaseListResponse;
@@ -192,8 +193,7 @@ public class ManagerApprovalFragment extends Fragment {
             return ApprovalStatus.REJECTED;
         }
         if (typeStr.endsWith("_RESPONSE") || typeStr.contains("RESPONSE")) {
-            String message = content != null && content.containsKey("message")
-                    ? String.valueOf(content.get("message")).toLowerCase(Locale.US) : "";
+            String message = ManagerApprovalClassifier.extractMessageFromContent(content).toLowerCase(Locale.US);
             if (message.contains("từ chối") || message.contains("không chấp thuận") || message.contains("reject")) {
                 return ApprovalStatus.REJECTED;
             }
@@ -287,22 +287,11 @@ public class ManagerApprovalFragment extends Fragment {
                             if (item == null) continue;
                             String staffId = item.getStaffId();
                             String typeStr = item.getNotificationType();
-                            ApprovalRequestType type;
-                            String detail = "Yêu cầu từ nhân viên";
-
-                            if ("CHANGE_WORK_SHIFT".equalsIgnoreCase(typeStr) || "SHIFT_CHANGE_REQUEST".equalsIgnoreCase(typeStr)) {
-                                type = ApprovalRequestType.SWAP;
-                                detail = "Đổi ca làm việc";
-                            } else if ("CHANGE_LEAVE_REQUEST".equalsIgnoreCase(typeStr) || "LEAVE_REQUEST".equalsIgnoreCase(typeStr)
-                                    || (typeStr != null && (typeStr.contains("LEAVE") || typeStr.contains("OFF")))) {
-                                type = ApprovalRequestType.LEAVE;
-                                detail = "Nghỉ phép";
-                            } else if ("ATTENDANCE_ADJUSTMENT_REQUEST".equalsIgnoreCase(typeStr)) {
-                                type = ApprovalRequestType.ADJUSTMENT;
-                                detail = "Điều chỉnh chấm công";
-                            } else {
+                            ApprovalRequestType type = ManagerApprovalClassifier.classifyNotificationType(typeStr);
+                            if (type == null) {
                                 continue;
                             }
+                            String detail = type.getTitle();
 
                             String senderName = item.getSendPerson() != null ? item.getSendPerson() : "Nhân sự";
                             Map<String, Object> content = item.getContent();
@@ -329,7 +318,10 @@ public class ManagerApprovalFragment extends Fragment {
                                 if (content.containsKey("name_shift_change")) targetShiftName = String.valueOf(content.get("name_shift_change"));
 
                                 if (content.containsKey("reason")) reasonText = String.valueOf(content.get("reason"));
-                                else if (content.containsKey("message")) reasonText = String.valueOf(content.get("message"));
+                                else {
+                                    String msgFallback = ManagerApprovalClassifier.extractMessageFromContent(content);
+                                    if (!msgFallback.isEmpty()) reasonText = msgFallback;
+                                }
                             }
 
                             if (shiftName.isEmpty()) {
@@ -349,6 +341,8 @@ public class ManagerApprovalFragment extends Fragment {
                                 } else {
                                     detail = "Đổi ca làm việc";
                                 }
+                            } else if (type == ApprovalRequestType.ADJUSTMENT) {
+                                detail = ManagerApprovalClassifier.formatAdjustmentDetail(shiftName, content);
                             }
 
                             String dateDisplay = formatDateDisplay(workDay);
@@ -385,21 +379,14 @@ public class ManagerApprovalFragment extends Fragment {
                                 }
                             }
 
-                            ApprovalStatus itemStatus;
-                            if (serverStatus != null && serverStatus != ApprovalStatus.PENDING) {
-                                itemStatus = serverStatus;
-                            } else if (pairedStatus != null) {
-                                itemStatus = pairedStatus;
-                            } else if (savedStatus != null) {
-                                itemStatus = savedStatus;
-                            } else if (scheduleIndicatesApproved) {
-                                itemStatus = ApprovalStatus.APPROVED;
-                            } else if (isPastDate) {
-                                // Các đơn có ngày xin nghỉ trong quá khứ không thể là "Chờ duyệt"
-                                itemStatus = ApprovalStatus.APPROVED;
-                            } else {
-                                itemStatus = ApprovalStatus.PENDING;
-                            }
+                            ApprovalStatus itemStatus = ManagerApprovalClassifier.resolveEffectiveStatus(
+                                    type,
+                                    serverStatus,
+                                    pairedStatus,
+                                    savedStatus,
+                                    scheduleIndicatesApproved,
+                                    isPastDate
+                            );
 
                             ManagerApprovalItem approvalItem = new ManagerApprovalItem(
                                     staffId != null ? staffId : "",
@@ -544,6 +531,10 @@ public class ManagerApprovalFragment extends Fragment {
                     call = managerRepository.handleLeaveRequest(
                             new HandleLeaveRequest(item.getId(), curShift, workDay, approved,
                                     approved ? "Đồng ý phê duyệt" : "Từ chối phê duyệt"));
+                } else if (item.getType() == ApprovalRequestType.ADJUSTMENT) {
+                    call = managerRepository.handleAttendanceAdjustment(
+                            new HandleAttendanceAdjustmentRequest(curShift, item.getId(), workDay, approved,
+                                    approved ? "Đồng ý điều chỉnh chấm công" : "Từ chối điều chỉnh chấm công"));
                 } else {
                     Toast.makeText(getContext(), "Loại yêu cầu này chưa hỗ trợ xử lý từ xa", Toast.LENGTH_SHORT).show();
                     return;

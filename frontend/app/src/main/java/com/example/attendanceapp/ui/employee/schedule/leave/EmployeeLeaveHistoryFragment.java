@@ -195,11 +195,12 @@ public class EmployeeLeaveHistoryFragment extends Fragment {
             }
         }
 
-        if (content != null && content.containsKey("status")) {
+        boolean hasExplicitContentStatus = content != null && content.containsKey("status") && content.get("status") != null;
+        if (hasExplicitContentStatus) {
             Object val = content.get("status");
             if (val instanceof Boolean) {
                 status = ((Boolean) val) ? ApprovalStatus.APPROVED : ApprovalStatus.REJECTED;
-            } else if (val != null) {
+            } else {
                 String strVal = val.toString().trim().toLowerCase();
                 if ("true".equals(strVal) || "approved".equals(strVal) || "accept".equals(strVal) || "dong_y".equals(strVal)) {
                     status = ApprovalStatus.APPROVED;
@@ -215,9 +216,12 @@ public class EmployeeLeaveHistoryFragment extends Fragment {
             status = ApprovalStatus.APPROVED;
         } else if (notifType.contains("REJECTED")) {
             status = ApprovalStatus.REJECTED;
-        } else if (notifType.endsWith("_RESPONSE")) {
-            String message = content != null && content.containsKey("message") ? String.valueOf(content.get("message")).toLowerCase() : "";
-            if (message.contains("từ chối") || message.contains("không chấp thuận")) {
+        } else if (notifType.endsWith("_RESPONSE") && !hasExplicitContentStatus) {
+            Object rawMsg = content != null
+                    ? (content.containsKey("message") ? content.get("message") : content.get("message "))
+                    : null;
+            String message = rawMsg != null ? String.valueOf(rawMsg).toLowerCase() : "";
+            if (message.contains("từ chối") || message.contains("không chấp thuận") || message.isEmpty()) {
                 status = ApprovalStatus.REJECTED;
             } else {
                 status = ApprovalStatus.APPROVED;

@@ -88,7 +88,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/spacing_3xs"
-                    android:text="Lương cơ bản"
+                    android:text="Đơn giá / ca"
                     android:textColor="?attr/colorSurfaceVariant"
                     android:textSize="@dimen/text_size_body_small" />
             </LinearLayout>

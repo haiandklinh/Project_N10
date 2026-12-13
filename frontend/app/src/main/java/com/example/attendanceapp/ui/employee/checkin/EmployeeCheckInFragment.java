@@ -1002,33 +1002,7 @@ public class EmployeeCheckInFragment extends Fragment {
     }
 
     private LocalTime parseTimeObject(Object timeObj) {
-        if (timeObj == null) return null;
-        if (timeObj instanceof Number) {
-            long ts = ((Number) timeObj).longValue();
-            if (ts > 0) {
-                try {
-                    java.time.Instant instant = (ts < 100_000_000_000L)
-                            ? java.time.Instant.ofEpochSecond(ts)
-                            : java.time.Instant.ofEpochMilli(ts);
-                    return instant.atZone(java.time.ZoneId.systemDefault()).toLocalTime();
-                } catch (Exception ignored) {}
-            }
-        }
-        String s = timeObj.toString().trim();
-        if (s.isEmpty() || "null".equalsIgnoreCase(s)) return null;
-        try {
-            if (s.contains("T")) {
-                return LocalDateTime.parse(s).toLocalTime();
-            }
-            return LocalTime.parse(s);
-        } catch (Exception e) {
-            try {
-                if (s.length() >= 5) {
-                    return LocalTime.parse(s.substring(0, 5));
-                }
-            } catch (Exception ignored) {}
-            return null;
-        }
+        return com.example.attendanceapp.core.utils.AttendanceTimeParser.parseLocalTime(timeObj);
     }
 
     // =====================================================================
