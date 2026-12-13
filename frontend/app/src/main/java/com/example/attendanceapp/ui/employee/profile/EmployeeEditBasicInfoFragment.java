@@ -25,7 +25,7 @@ import androidx.navigation.Navigation;
 import com.bumptech.glide.Glide;
 import com.example.attendanceapp.R;
 import com.example.attendanceapp.core.utils.AvatarLoader;
-import com.example.attendanceapp.databinding.FragmentEditBasicInfoBinding;
+import com.example.attendanceapp.databinding.FragmentEditStaffBasicInfoBinding;
 import com.example.attendanceapp.domain.model.Gender;
 import com.example.attendanceapp.domain.model.UserAccount;
 import com.google.android.material.datepicker.MaterialDatePicker;
@@ -42,7 +42,7 @@ import dagger.hilt.android.AndroidEntryPoint;
 @AndroidEntryPoint
 public class EmployeeEditBasicInfoFragment extends Fragment {
 
-    private FragmentEditBasicInfoBinding binding;
+    private FragmentEditStaffBasicInfoBinding binding;
     private EmployeeEditBasicInfoViewModel viewModel;
     private final DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private Uri tempCameraUri;
@@ -90,7 +90,7 @@ public class EmployeeEditBasicInfoFragment extends Fragment {
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
-        binding = FragmentEditBasicInfoBinding.inflate(inflater, container, false);
+        binding = FragmentEditStaffBasicInfoBinding.inflate(inflater, container, false);
         return binding.getRoot();
     }
 
@@ -149,14 +149,10 @@ public class EmployeeEditBasicInfoFragment extends Fragment {
             binding.etDob.setText(user.getDateOfBirth().format(dateFormatter));
         }
         binding.etGender.setText(genderLabel(user.getGender()));
-        binding.etEmail.setText(""); // Email is not in UserAccount flat getters, would need to fetch from another source or update model
         binding.etPhone.setText(user.getPhoneNumber());
         if (selectedAvatarUri == null && isAdded()) {
             AvatarLoader.loadAvatar(requireContext(), user.getAvatarUrl(), user.getFullName(), binding.ivEditAvatar);
         }
-        
-        // Employee specifics (from profile/entity if available)
-        // binding.etEmployeeId.setText(...);
     }
 
     private void setupListeners() {
@@ -164,11 +160,6 @@ public class EmployeeEditBasicInfoFragment extends Fragment {
         binding.ivEditAvatar.setOnClickListener(v -> showImageSourceDialog());
 
         binding.btnSave.setOnClickListener(v -> saveProfile());
-
-        // Cần phê duyệt -> Chuyển qua màn hình tạo yêu cầu thay đổi thông tin bị khóa (Ticket)
-        binding.btnRequestChange.setOnClickListener(v ->
-                Navigation.findNavController(v).navigate(R.id.action_employeeEditBasicInfoFragment_to_employeeCreateChangeRequestFragment)
-        );
     }
 
     private void saveProfile() {

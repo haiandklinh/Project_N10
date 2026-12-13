@@ -51,28 +51,14 @@
 
                     <View style="@style/DividerStyle" />
 
-                    <!-- 2. Thông tin liên hệ -->
-                    <include
-                        android:id="@+id/row_contact_info"
-                        layout="@layout/item_profile_menu_row" />
-
-                    <View style="@style/DividerStyle" />
-
-                    <!-- 3. Thông tin ngân hàng & Thuế -->
-                    <include
-                        android:id="@+id/row_finance_info"
-                        layout="@layout/item_profile_menu_row" />
-
-                    <View style="@style/DividerStyle" />
-
-                    <!-- 4. Thông tin công việc -->
+                    <!-- 2. Thông tin công việc -->
                     <include
                         android:id="@+id/row_job_info"
                         layout="@layout/item_profile_menu_row" />
 
                     <View style="@style/DividerStyle" />
 
-                    <!-- 5. Cài đặt ứng dụng & Quyền riêng tư -->
+                    <!-- 3. Cài đặt ứng dụng & Quyền riêng tư -->
                     <include
                         android:id="@+id/row_privacy_settings"
                         layout="@layout/item_profile_menu_row" />
@@ -85,7 +71,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Lưu ý: Một số thông tin quan trọng như Mã nhân viên, Chức vụ chỉ có thể thay đổi bởi bộ phận Nhân sự."
+                android:text="Lưu ý: Một số thông tin quan trọng như Chức vụ, Ca làm việc được quản lý bởi Người quản lý (Manager)."
                 android:textSize="@dimen/text_size_body_small"
                 android:textColor="?attr/colorOnSurfaceVariant"
                 android:fontStyle="italic"

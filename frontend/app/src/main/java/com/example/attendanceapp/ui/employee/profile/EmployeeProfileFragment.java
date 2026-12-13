@@ -91,6 +91,7 @@ public class EmployeeProfileFragment extends Fragment {
         binding.rowEditProfile.getRoot().setOnClickListener(v -> Navigation.findNavController(v).navigate(R.id.action_employeeProfileFragment_to_employeeEditProfileFragment));
         binding.ivAvatar.setOnClickListener(v -> Navigation.findNavController(v).navigate(R.id.action_employeeProfileFragment_to_employeeEditProfileFragment));
         binding.rowChangePassword.getRoot().setOnClickListener(v -> Navigation.findNavController(v).navigate(R.id.action_employeeProfileFragment_to_employeeChangePasswordFragment));
+        binding.rowNotificationSettings.getRoot().setOnClickListener(v -> Navigation.findNavController(v).navigate(R.id.action_employeeProfileFragment_to_employeeNotificationFragment));
 
         binding.rowLanguage.getRoot().setOnClickListener(v -> showLanguagePicker());
         binding.rowThemes.getRoot().setOnClickListener(v -> showThemePickerBottomSheet());

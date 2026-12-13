@@ -50,8 +50,8 @@ public class ManagerRolePermissionFragment extends Fragment {
     }
 
     private void setupToolbar() {
-        binding.toolbarApp.setTitle(getString(R.string.manager_profile_permissions));
-        binding.toolbarApp.setOnBackClickListener(() -> {
+        binding.layoutToolbar.setTitle(getString(R.string.manager_profile_permissions));
+        binding.layoutToolbar.setOnBackClickListener(() -> {
             Navigation.findNavController(requireView()).navigateUp();
         });
     }

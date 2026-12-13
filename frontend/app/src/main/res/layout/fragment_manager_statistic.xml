@@ -33,7 +33,7 @@
                 style="@style/TitleTextMediumStyle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Tổng quan tháng này"
+                android:text="Tổng quan sự cố chuyên cần"
                 android:layout_marginBottom="@dimen/spacing_s"/>
 
             <LinearLayout
@@ -54,19 +54,20 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:padding="@dimen/spacing_s">
+                        android:padding="@dimen/spacing_m">
 
                         <TextView
                             style="@style/BodyTextMediumStyle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Tổng công làm" />
+                            android:text="Tổng số sự cố" />
 
                         <TextView
+                            android:id="@+id/tv_total_issues"
                             style="@style/TitleTextLargeStyle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="482 ca"
+                            android:text="0"
                             android:layout_marginTop="@dimen/spacing_3xs"
                             android:textColor="?attr/colorPrimary"/>
                     </LinearLayout>
@@ -83,26 +84,27 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:padding="@dimen/spacing_s">
+                        android:padding="@dimen/spacing_m">
 
                         <TextView
                             style="@style/BodyTextMediumStyle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Tỉ lệ đi làm đúng giờ" />
+                            android:text="Tỉ lệ chuyên cần" />
 
                         <TextView
+                            android:id="@+id/tv_completion_rate"
                             style="@style/TitleTextLargeStyle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="94.5%"
+                            android:text="100%"
                             android:layout_marginTop="@dimen/spacing_3xs"
                             android:textColor="?attr/colorPrimary"/>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
 
-            <!-- Biểu đồ chấm công -->
+            <!-- Biểu đồ tròn (PieChart) tỷ lệ sự cố -->
             <com.google.android.material.card.MaterialCardView
                 style="@style/ItemCard"
                 android:layout_width="match_parent"
@@ -119,10 +121,36 @@
                         style="@style/TitleTextMediumStyle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Biểu đồ tần suất đi muộn / về sớm"
+                        android:text="Tỷ lệ phân bố sự cố chuyên cần"
                         android:layout_marginBottom="@dimen/spacing_m"/>
 
-                    <!-- Khai báo thư viện đồ thị từ Gradle -->
+                    <com.github.mikephil.charting.charts.PieChart
+                        android:id="@+id/pie_chart_attendance"
+                        android:layout_width="match_parent"
+                        android:layout_height="240dp"/>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Biểu đồ cột (BarChart) so sánh chi tiết -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/ItemCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="@dimen/spacing_m">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/spacing_m">
+
+                    <TextView
+                        style="@style/TitleTextMediumStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Biểu đồ chi tiết theo hạng mục"
+                        android:layout_marginBottom="@dimen/spacing_m"/>
+
                     <com.github.mikephil.charting.charts.BarChart
                         android:id="@+id/bar_chart_attendance"
                         android:layout_width="match_parent"

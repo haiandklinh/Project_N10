@@ -50,6 +50,7 @@ public class EmployeeMainViewModel extends ViewModel {
             R.id.employeeContactInfoFragment,
             R.id.employeeBankAndTaxFragment,
             R.id.employeeLeaveHistoryFragment,
+            R.id.notificationFragment,
             R.id.registerFragment
     );
 

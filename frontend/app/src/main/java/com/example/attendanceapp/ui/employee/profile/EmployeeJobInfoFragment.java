@@ -8,11 +8,10 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.Fragment;
+import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.Navigation;
 
-import com.example.attendanceapp.R;
 import com.example.attendanceapp.databinding.FragmentJobInfoBinding;
 
 import dagger.hilt.android.AndroidEntryPoint;
@@ -21,11 +20,16 @@ import dagger.hilt.android.AndroidEntryPoint;
 public class EmployeeJobInfoFragment extends Fragment {
 
     private FragmentJobInfoBinding binding;
-    // Mô phỏng vai trò người dùng (Sau này lấy từ PreferenceManager / AuthViewModel)
-    private boolean isAdminOrHr = false;
+    private EmployeeJobInfoViewModel viewModel;
 
     public EmployeeJobInfoFragment() {
         // Required empty public constructor
+    }
+
+    @Override
+    public void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        viewModel = new ViewModelProvider(this).get(EmployeeJobInfoViewModel.class);
     }
 
     @Override
@@ -40,8 +44,7 @@ public class EmployeeJobInfoFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
 
         setupToolbar();
-        applyUserRolePermissions();
-        setupListeners();
+        setupObservers();
     }
 
     private void setupToolbar() {
@@ -51,59 +54,33 @@ public class EmployeeJobInfoFragment extends Fragment {
         );
     }
 
-    private void applyUserRolePermissions() {
-        if (!isAdminOrHr) {
-            // KHÓA DÀNH CHO NHÂN VIÊN THƯỜNG: Chỉ xem, không chỉnh sửa trực tiếp
-            setFormEditable(false);
-            binding.layoutBottomActions.setVisibility(View.GONE);
-            binding.btnDeleteJobInfo.setVisibility(View.GONE);
-            binding.btnRequestChange.setVisibility(View.VISIBLE);
-        } else {
-            // MỞ CHO ADMIN / HR: Được phép chỉnh sửa và xóa
-            setFormEditable(true);
-            binding.layoutBottomActions.setVisibility(View.VISIBLE);
-            binding.btnDeleteJobInfo.setVisibility(View.VISIBLE);
-            binding.btnRequestChange.setVisibility(View.GONE);
-        }
-    }
-
-    private void setFormEditable(boolean editable) {
-        binding.etJobTitle.setEnabled(editable);
-        binding.etDepartment.setEnabled(editable);
-        binding.etManager.setEnabled(editable);
-        binding.etContractType.setEnabled(editable);
-        binding.etWorkShift.setEnabled(editable);
-        binding.etWorkLocation.setEnabled(editable);
-        binding.etStartDate.setEnabled(editable);
-        binding.etEndDate.setEnabled(editable);
-    }
-
-    private void setupListeners() {
-        // Luồng dành cho Nhân viên: Chuyển sang màn hình tạo Ticket gửi HR
-        binding.btnRequestChange.setOnClickListener(v ->
-                Navigation.findNavController(v).navigate(R.id.action_employeeJobInfoFragment_to_employeeCreateChangeRequestFragment)
-        );
-
-        // Luồng dành cho HR/Admin: Lưu cập nhật trực tiếp
-        binding.btnSaveJobInfo.setOnClickListener(v -> {
-            Toast.makeText(requireContext(), "Đã lưu cập nhật thông tin công việc (Quyền HR)", Toast.LENGTH_SHORT).show();
-            Navigation.findNavController(v).navigateUp();
+    private void setupObservers() {
+        viewModel.getStaffCompany().observe(getViewLifecycleOwner(), company -> {
+            if (company != null) {
+                binding.etCompanyName.setText(company.getCompanyName() != null ? company.getCompanyName() : "Chưa cập nhật");
+                binding.etManager.setText(company.getManagerName() != null ? company.getManagerName() : "Chưa cập nhật");
+                binding.etPosition.setText(company.getPositionStaff() != null ? company.getPositionStaff() : "Nhân viên");
+            }
         });
 
-        // Luồng dành cho HR/Admin: Xóa thông tin công việc
-        binding.btnDeleteJobInfo.setOnClickListener(v -> showDeleteConfirmDialog());
-    }
+        viewModel.getUserAccount().observe(getViewLifecycleOwner(), user -> {
+            if (user != null) {
+                CharSequence text = binding.etCompanyName.getText();
+                if ((text == null || text.toString().isEmpty()) && user.getCompanyName() != null) {
+                    binding.etCompanyName.setText(user.getCompanyName());
+                }
+            }
+        });
 
-    private void showDeleteConfirmDialog() {
-        new AlertDialog.Builder(requireContext())
-                .setTitle("Xác nhận xóa hồ sơ công việc")
-                .setMessage("Bạn có chắc chắn muốn xóa dữ liệu công việc này không? Thao tác này có thể ảnh hưởng đến việc tính công.")
-                .setPositiveButton("Xóa", (dialog, which) -> {
-                    Toast.makeText(requireContext(), "Đã xóa thành công hồ sơ công việc", Toast.LENGTH_SHORT).show();
-                    Navigation.findNavController(requireView()).navigateUp();
-                })
-                .setNegativeButton("Hủy", null)
-                .show();
+        viewModel.getError().observe(getViewLifecycleOwner(), error -> {
+            if (error != null && !error.isEmpty()) {
+                Toast.makeText(requireContext(), error, Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        binding.etWorkShift.setText("Ca làm việc tiêu chuẩn");
+        binding.etShiftTime.setText("08:00 - 17:30");
+        binding.etCheckInRadius.setText("100 mét (GPS)");
     }
 
     @Override

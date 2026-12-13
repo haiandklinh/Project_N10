@@ -307,4 +307,32 @@ public class ManagerRepositoryImpl implements ManagerRepository {
                 .compose(ApiErrorMapper.forSingle("Tạo khấu trừ thất bại"));
     }
 
+    @Override
+    public Single<BaseListResponse<Object>> getLeaveEarlyReport() {
+        return api.getLeaveEarlyReport()
+                .subscribeOn(Schedulers.io())
+                .compose(ApiErrorMapper.forSingle("Lấy báo cáo về sớm thất bại"));
+    }
+
+    @Override
+    public Single<BaseListResponse<Object>> getArriveLateReport() {
+        return api.getArriveLateReport()
+                .subscribeOn(Schedulers.io())
+                .compose(ApiErrorMapper.forSingle("Lấy báo cáo đi muộn thất bại"));
+    }
+
+    @Override
+    public Single<BaseListResponse<Object>> getAbsentReport() {
+        return api.getAbsentReport()
+                .subscribeOn(Schedulers.io())
+                .compose(ApiErrorMapper.forSingle("Lấy báo cáo vắng mặt thất bại"));
+    }
+
+    @Override
+    public Single<BaseListResponse<Object>> getIncompleteShiftsReport() {
+        return api.getIncompleteShiftsReport()
+                .subscribeOn(Schedulers.io())
+                .compose(ApiErrorMapper.forSingle("Lấy báo cáo ca chưa hoàn thành thất bại"));
+    }
+
 }

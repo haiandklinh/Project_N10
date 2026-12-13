@@ -104,10 +104,14 @@ public class EmployeeScheduleWeekDayAdapter extends RecyclerView.Adapter<Employe
             // 4. Bỏ hoàn toàn stroke viền Card
             binding.cardDayItem.setStrokeWidth(0);
 
+            boolean isPast = date.isBefore(LocalDate.now());
+
             // 5. Xử lý màu sắc Text (Ngày hôm nay luôn có màu colorPrimary)
             int textColor;
             if (isToday) {
                 textColor = ColorUtil.getThemeColor(context, R.attr.colorPrimary);
+            } else if (isPast && !isSelected) {
+                textColor = android.graphics.Color.parseColor("#9E9E9E");
             } else {
                 textColor = ColorUtil.getThemeColor(
                         context,
@@ -121,12 +125,14 @@ public class EmployeeScheduleWeekDayAdapter extends RecyclerView.Adapter<Employe
             if (isSelected) {
                 int containerColor = ColorUtil.getThemeColor(context, R.attr.colorPrimaryContainer);
                 binding.cardDayItem.setCardBackgroundColor(containerColor);
+                binding.cardDayItem.setAlpha(1.0f);
             } else {
                 int surfaceVariantColor = ColorUtil.getThemeColor(
                         context,
                         com.google.android.material.R.attr.colorSurfaceVariant
                 );
                 binding.cardDayItem.setCardBackgroundColor(surfaceVariantColor);
+                binding.cardDayItem.setAlpha(isPast ? 0.55f : 1.0f);
             }
 
             // 7. Sự kiện Click ô ngày

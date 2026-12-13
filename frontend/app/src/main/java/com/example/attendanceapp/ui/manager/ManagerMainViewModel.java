@@ -38,7 +38,13 @@ public class ManagerMainViewModel extends ViewModel {
             R.id.managerAboutFragment,
             R.id.managerPolicyFragment,
             R.id.managerPayrollDetailFragment,
-            R.id.managerChangePasswordFragment
+            R.id.managerChangePasswordFragment,
+            R.id.managerEditProfileFragment,
+            R.id.managerEditBasicInfoFragment,
+            R.id.managerSalaryConfigFragment,
+            R.id.managerRolePermissionFragment,
+            R.id.managerCompanySettingsFragment,
+            R.id.notificationFragment
     );
 
     @Inject

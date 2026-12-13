@@ -25,7 +25,7 @@ import androidx.navigation.Navigation;
 import com.bumptech.glide.Glide;
 import com.example.attendanceapp.R;
 import com.example.attendanceapp.core.utils.AvatarLoader;
-import com.example.attendanceapp.databinding.FragmentEditBasicInfoBinding;
+import com.example.attendanceapp.databinding.FragmentEditManagerBasicInfoBinding;
 import com.example.attendanceapp.domain.model.Gender;
 import com.example.attendanceapp.domain.model.UserAccount;
 import com.google.android.material.datepicker.MaterialDatePicker;
@@ -42,7 +42,7 @@ import dagger.hilt.android.AndroidEntryPoint;
 @AndroidEntryPoint
 public class ManagerEditBasicInfoFragment extends Fragment {
 
-    private FragmentEditBasicInfoBinding binding;
+    private FragmentEditManagerBasicInfoBinding binding;
     private ManagerEditBasicInfoViewModel viewModel;
     private final DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private Uri tempCameraUri;
@@ -90,7 +90,7 @@ public class ManagerEditBasicInfoFragment extends Fragment {
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
-        binding = FragmentEditBasicInfoBinding.inflate(inflater, container, false);
+        binding = FragmentEditManagerBasicInfoBinding.inflate(inflater, container, false);
         return binding.getRoot();
     }
 
@@ -114,7 +114,6 @@ public class ManagerEditBasicInfoFragment extends Fragment {
                         .into(binding.ivEditAvatar);
             }
         }
-        binding.btnRequestChange.setVisibility(View.GONE);
     }
 
     private void setupToolbar() {

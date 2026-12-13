@@ -83,7 +83,6 @@ public class ManagerProfileFragment extends Fragment {
         bindMenuRow(binding.rowEditProfile, R.drawable.ic_profile, getString(R.string.profile_edit_profile));
         bindMenuRow(binding.rowChangePassword, R.drawable.ic_lock, getString(R.string.profile_change_password));
         bindMenuRow(binding.rowNotificationSettings, R.drawable.ic_notifications, getString(R.string.profile_notifications));
-        bindMenuRow(binding.rowPersonalHistory, R.drawable.ic_history, getString(R.string.manager_profile_personal_history));
 
         // ----- Nhóm ỨNG DỤNG -----
         bindMenuRow(binding.rowLanguage, R.drawable.ic_language, getString(R.string.profile_language));
@@ -135,6 +134,8 @@ public class ManagerProfileFragment extends Fragment {
         
         binding.rowChangePassword.getRoot().setOnClickListener(v -> 
             Navigation.findNavController(v).navigate(R.id.action_managerProfileFragment_to_managerChangePasswordFragment));
+        binding.rowNotificationSettings.getRoot().setOnClickListener(v -> 
+            Navigation.findNavController(v).navigate(R.id.action_managerProfileFragment_to_notificationFragment));
 
         binding.rowLanguage.getRoot().setOnClickListener(v -> showLanguagePicker());
         binding.rowThemes.getRoot().setOnClickListener(v -> showThemePickerBottomSheet());

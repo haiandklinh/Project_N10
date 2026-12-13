@@ -58,4 +58,9 @@ public interface ManagerRepository {
     Single<CreateBonusResponse> createBonus(CreateBonusRequest request);
 
     Single<CreateDeductionResponse> createDeduction(CreateDeductionRequest request);
+
+    Single<BaseListResponse<Object>> getLeaveEarlyReport();
+    Single<BaseListResponse<Object>> getArriveLateReport();
+    Single<BaseListResponse<Object>> getAbsentReport();
+    Single<BaseListResponse<Object>> getIncompleteShiftsReport();
 }

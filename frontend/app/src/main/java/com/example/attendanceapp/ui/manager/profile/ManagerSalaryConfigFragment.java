@@ -50,8 +50,8 @@ public class ManagerSalaryConfigFragment extends Fragment {
     }
 
     private void setupToolbar() {
-        binding.toolbarApp.setTitle(getString(R.string.salary_config_title));
-        binding.toolbarApp.setOnBackClickListener(() -> {
+        binding.layoutToolbar.setTitle(getString(R.string.salary_config_title));
+        binding.layoutToolbar.setOnBackClickListener(() -> {
             Navigation.findNavController(requireView()).navigateUp();
         });
     }

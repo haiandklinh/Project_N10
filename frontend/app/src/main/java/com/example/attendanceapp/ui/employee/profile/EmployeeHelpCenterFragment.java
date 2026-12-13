@@ -10,7 +10,6 @@ import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.navigation.Navigation;
 
-import com.example.attendanceapp.R;
 import com.example.attendanceapp.core.utils.SupportUiHelper;
 import com.example.attendanceapp.data.local.pref.SharedPreferenceApp;
 import com.example.attendanceapp.databinding.FragmentHelpCenterBinding;
@@ -100,16 +99,6 @@ public class EmployeeHelpCenterFragment extends Fragment {
     }
 
     private void setupListeners() {
-        // Categories
-        binding.cardHelpAttendance.setOnClickListener(v ->
-                Navigation.findNavController(v).navigate(R.id.action_employeeHelpCenterFragment_to_employeeCheckInFragment));
-        binding.cardHelpAccount.setOnClickListener(v ->
-                Navigation.findNavController(v).navigate(R.id.action_employeeHelpCenterFragment_to_employeeEditBasicInfoFragment));
-        binding.cardHelpPayroll.setOnClickListener(v ->
-                Navigation.findNavController(v).navigate(R.id.action_employeeHelpCenterFragment_to_employeePayrollFragment));
-        binding.cardHelpRequests.setOnClickListener(v ->
-                Navigation.findNavController(v).navigate(R.id.action_employeeHelpCenterFragment_to_employeeLeaveRequestFragment));
-
         // Contact Actions (đồng bộ đúng số điện thoại & email đang hiển thị)
         binding.layoutCallSupport.setOnClickListener(v ->
                 SupportUiHelper.dialPhone(requireContext(), supportPhone));

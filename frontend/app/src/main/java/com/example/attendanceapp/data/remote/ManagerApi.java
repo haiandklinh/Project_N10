@@ -108,4 +108,17 @@ public interface ManagerApi {
     Single<CreateDeductionResponse> createDeduction(
             @Body CreateDeductionRequest request
     );
+
+    // 18. Reports
+    @GET("reports/leave-early")
+    Single<BaseListResponse<Object>> getLeaveEarlyReport();
+
+    @GET("reports/arrive-late")
+    Single<BaseListResponse<Object>> getArriveLateReport();
+
+    @GET("reports/absent")
+    Single<BaseListResponse<Object>> getAbsentReport();
+
+    @GET("reports/incomplete-shifts")
+    Single<BaseListResponse<Object>> getIncompleteShiftsReport();
 }

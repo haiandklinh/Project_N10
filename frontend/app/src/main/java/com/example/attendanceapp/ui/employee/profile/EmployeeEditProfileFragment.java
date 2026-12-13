@@ -11,12 +11,12 @@ import androidx.fragment.app.Fragment;
 import androidx.navigation.Navigation;
 
 import com.example.attendanceapp.R;
-import com.example.attendanceapp.databinding.FragmentEditProfileBinding;
+import com.example.attendanceapp.databinding.FragmentEditEmployeeProfileBinding;
 import com.example.attendanceapp.databinding.ItemProfileMenuRowBinding;
 
 public class EmployeeEditProfileFragment extends Fragment {
 
-    private FragmentEditProfileBinding binding;
+    private FragmentEditEmployeeProfileBinding binding;
 
     public EmployeeEditProfileFragment() {
         // Required empty public constructor
@@ -25,7 +25,7 @@ public class EmployeeEditProfileFragment extends Fragment {
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
-        binding = FragmentEditProfileBinding.inflate(inflater, container, false);
+        binding = FragmentEditEmployeeProfileBinding.inflate(inflater, container, false);
         return binding.getRoot();
     }
 
@@ -49,16 +49,10 @@ public class EmployeeEditProfileFragment extends Fragment {
         // 1. Thông tin cá nhân cơ bản
         bindRow(binding.rowBasicInfo, R.drawable.ic_profile, "Thông tin cá nhân cơ bản");
         
-        // 2. Thông tin liên hệ
-        bindRow(binding.rowContactInfo, R.drawable.ic_phone, "Thông tin liên hệ");
-        
-        // 3. Thông tin ngân hàng & Thuế
-        bindRow(binding.rowFinanceInfo, R.drawable.ic_money, "Ngân hàng & Thuế");
-        
-        // 4. Thông tin công việc
+        // 2. Thông tin công việc
         bindRow(binding.rowJobInfo, R.drawable.ic_card_company, "Thông tin công việc");
         
-        // 5. Cài đặt ứng dụng & Quyền riêng tư
+        // 3. Cài đặt ứng dụng & Quyền riêng tư
         bindRow(binding.rowPrivacySettings, R.drawable.ic_lock, "Cài đặt & Quyền riêng tư");
     }
 
@@ -71,14 +65,6 @@ public class EmployeeEditProfileFragment extends Fragment {
         binding.rowBasicInfo.getRoot().setOnClickListener(v -> 
             Navigation.findNavController(v).navigate(R.id.action_employeeEditProfileFragment_to_employeeEditBasicInfoFragment)
         );
-
-        binding.rowContactInfo.getRoot().setOnClickListener(v ->
-                Navigation.findNavController(v).navigate(R.id.action_employeeEditProfileFragment_to_employeeContactInfoFragment)
-        );
-
-        binding.rowFinanceInfo.getRoot().setOnClickListener(v -> {
-            Navigation.findNavController(v).navigate(R.id.action_employeeEditProfileFragment_to_employeeBankAndTaxFragment);
-        });
 
         binding.rowJobInfo.getRoot().setOnClickListener(v -> 
             Navigation.findNavController(v).navigate(R.id.action_employeeEditProfileFragment_to_employeeJobInfoFragment)

@@ -228,8 +228,6 @@
                     <include android:id="@+id/row_change_password" layout="@layout/item_profile_menu_row" />
                     <View style="@style/DividerStyle" />
                     <include android:id="@+id/row_notification_settings" layout="@layout/item_profile_menu_row" />
-                    <View style="@style/DividerStyle" />
-                    <include android:id="@+id/row_personal_history" layout="@layout/item_profile_menu_row" />
 
                 </LinearLayout>
 
