@@ -9,7 +9,10 @@ from db.base import Base
 
 class Complaint(Base):
     __tablename__ = "complaints"
-
+    __table_args__ = {
+        "mysql_charset": "utf8mb4",
+        "mysql_collate": "utf8mb4_unicode_ci",
+    }
     id: Mapped[uuid.UUID] = mapped_column(
         primary_key=True,
         default=uuid.uuid4
