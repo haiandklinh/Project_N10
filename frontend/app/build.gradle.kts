@@ -21,22 +21,26 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Địa chỉ backend đã deploy trên Render (dùng cho cả debug và release).
+    val deployBaseUrl = "https://attendance-api-wt4i.onrender.com/"
+
+    // Debug mặc định dùng server Render. Muốn trỏ về backend local thì build với:
+    //   -PDEBUG_BASE_URL=http://10.0.2.2:8000/        (Android Emulator)
+    //   -PDEBUG_BASE_URL=http://<IP_LAN>:8000/        (máy thật cùng Wi-Fi)
     val debugBaseUrl = (project.findProperty("DEBUG_BASE_URL") as String?)
         ?.trim()
         ?.takeIf { it.isNotEmpty() }
         ?.let { if (it.endsWith("/")) it else "$it/" }
-        ?: "http://10.0.2.2:8000/"
+        ?: deployBaseUrl
 
     buildTypes {
         debug {
-            // Mặc định trỏ về backend local trên Android Emulator (10.0.2.2:8000).
-            // Máy thật cùng Wi-Fi có thể build với: -PDEBUG_BASE_URL=http://<IP_LAN>:8000/
             buildConfigField("String", "BASE_URL", "\"$debugBaseUrl\"")
         }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            buildConfigField("String", "BASE_URL", "\"https://attendance-api-wt4i.onrender.com/\"")
+            buildConfigField("String", "BASE_URL", "\"$deployBaseUrl\"")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
